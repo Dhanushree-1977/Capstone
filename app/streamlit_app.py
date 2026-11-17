@@ -1,14 +1,15 @@
 """
-CARBONWISE - Visual Design & System Architecture Implementation
+CARBONWISE - 3D Visual Design & System Architecture Implementation
 ML-Assisted Supply-Chain Carbon Footprint Tracker on SAP HANA Cloud
 Measure. Predict. Reduce.
 
-Implements the 6 Core Screens specified in carbonwise_visual_design.pdf:
+Implements the 6 Core Screens with high-fidelity 3D aesthetic,
+ambient lighting, glassmorphism, and multi-dimensional analytics:
   Screen 1: Home Dashboard (Member 1)
   Screen 2: Shipment Management (Member 1)
   Screen 3: ML Predictions & Forecasts (Member 2)
   Screen 4: AI Assistant with Grounded Evidence Panel (Member 2)
-  Screen 5: Alternative Recommendations & Trade-Offs (Member 2)
+  Screen 5: Alternative Recommendations & 3D Trade-Off Space (Member 2)
   Screen 6: Chat History, Audit Trail & Reports (Member 2)
 """
 
@@ -37,149 +38,374 @@ from src.query_functions import (
 from src.recommendations import compute_trade_offs, get_recommendation_summary
 
 # -------------------------------------------------------------
-# 1. Page Configuration & Visual Identity Theme
+# 1. Page Configuration & 3D Visual Identity Theme
 # -------------------------------------------------------------
 st.set_page_config(
-    page_title="CARBONWISE | Supply-Chain Carbon Tracker",
+    page_title="CARBONWISE | 3D Supply-Chain Carbon Tracker",
     page_icon="🌱",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# Custom CSS adhering to Section 2 Visual Identity:
-# Dark navy: #142D3B | Forest green: #23865C | Mint green: #79D6A3 | Light grey-green: #F1F5F4
+# Custom 3D CSS: Deep Navy Stage, Dual-Light Bloom, Layered Elevation & Glassmorphism
 st.markdown(
     """
     <style>
-    /* Global font & background */
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    /* Global Dark Theme with 3D Depth */
+    :root {
+        --bg-deep: #070b16;
+        --bg-panel: rgba(14, 23, 42, 0.75);
+        --bg-card: linear-gradient(135deg, rgba(22, 34, 58, 0.85) 0%, rgba(10, 17, 32, 0.95) 100%);
+        --accent-emerald: #23865c;
+        --accent-mint: #79d6a3;
+        --accent-amber: #f59e0b;
+        --accent-sapphire: #3b82f6;
+        --text-primary: #f8fafc;
+        --text-secondary: #94a3b8;
+        --border-glass: rgba(255, 255, 255, 0.08);
+        --border-glass-bright: rgba(255, 255, 255, 0.2);
+    }
+
     .stApp {
-        background-color: #F8FAFA;
-        color: #142D3B;
+        background-color: var(--bg-deep);
+        background-image: 
+            radial-gradient(circle at 90% 8%, rgba(245, 158, 11, 0.12) 0%, transparent 40%),
+            radial-gradient(circle at 10% 40%, rgba(35, 134, 92, 0.14) 0%, transparent 45%),
+            radial-gradient(circle at 50% 90%, rgba(59, 130, 246, 0.10) 0%, transparent 50%);
+        background-attachment: fixed;
+        color: var(--text-primary);
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     }
-    
-    /* Header & Branding */
-    .brand-container {
-        background: linear-gradient(135deg, #142D3B 0%, #1e4056 100%);
-        padding: 20px 28px;
-        border-radius: 12px;
-        color: #FFFFFF;
+
+    /* Typography Overrides */
+    h1, h2, h3, h4, h5, h6 {
+        color: #f8fafc !important;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+    }
+
+    p, span, label {
+        color: #cbd5e1;
+    }
+
+    /* Header & 3D Brand Banner with Keylight-inspired Dual-Light Bloom */
+    .brand-container-3d {
+        position: relative;
+        background: linear-gradient(135deg, #090e1a 0%, #111a2e 50%, #0d1527 100%);
+        border: 1px solid var(--border-glass);
+        border-top: 1px solid var(--border-glass-bright);
+        border-radius: 18px;
+        padding: 24px 32px;
         margin-bottom: 24px;
-        box-shadow: 0 4px 14px rgba(20, 45, 59, 0.12);
+        box-shadow: 
+            0 20px 50px -15px rgba(0, 0, 0, 0.8),
+            0 0 30px rgba(35, 134, 92, 0.15),
+            inset 0 1px 1px rgba(255, 255, 255, 0.25);
+        overflow: hidden;
+        isolation: isolate;
+        transform: translateZ(0);
     }
-    .brand-title {
+
+    .brand-container-3d::before {
+        content: "";
+        position: absolute;
+        right: 4%;
+        top: -30%;
+        width: 340px;
+        height: 280px;
+        background: radial-gradient(circle, rgba(245, 158, 11, 0.35), rgba(217, 119, 6, 0.10) 55%, transparent 75%);
+        filter: blur(25px);
+        z-index: -1;
+        animation: bloomWarm 6s ease-in-out infinite alternate;
+    }
+
+    .brand-container-3d::after {
+        content: "";
+        position: absolute;
+        left: 8%;
+        bottom: -40%;
+        width: 420px;
+        height: 260px;
+        background: radial-gradient(circle, rgba(35, 134, 92, 0.32), rgba(59, 130, 246, 0.15), transparent 70%);
+        filter: blur(30px);
+        z-index: -1;
+        animation: driftCool 8s ease-in-out infinite alternate;
+    }
+
+    @keyframes bloomWarm {
+        from { opacity: 0.35; transform: scale(0.92) translate3d(0, 0, 0); }
+        to { opacity: 0.85; transform: scale(1.10) translate3d(10px, -5px, 0); }
+    }
+
+    @keyframes driftCool {
+        from { opacity: 0.40; transform: translate3d(-10px, 5px, 0); }
+        to { opacity: 0.90; transform: translate3d(15px, -8px, 0); }
+    }
+
+    .brand-header-flex {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .brand-title-3d {
         font-size: 2.2rem;
         font-weight: 800;
-        letter-spacing: 1px;
+        letter-spacing: -0.03em;
         margin: 0;
-        color: #FFFFFF;
+        background: linear-gradient(135deg, #ffffff 30%, #79d6a3 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        text-shadow: 0 4px 20px rgba(121, 214, 163, 0.3);
     }
-    .brand-tagline {
-        color: #79D6A3;
+
+    .brand-tagline-3d {
+        color: #79d6a3;
         font-size: 1.05rem;
         font-weight: 600;
         margin-top: 4px;
-    }
-    .brand-sub {
-        color: #E2E8F0;
-        font-size: 0.85rem;
-        margin-top: 2px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
     }
 
-    /* KPI Cards */
-    .kpi-card {
-        background-color: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-left: 5px solid #23865C;
-        border-radius: 10px;
-        padding: 18px 20px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.03);
-    }
-    .kpi-title {
-        font-size: 0.82rem;
-        font-weight: 700;
-        color: #64748B;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
-    .kpi-value {
-        font-size: 1.85rem;
-        font-weight: 800;
-        color: #142D3B;
+    .brand-sub-3d {
+        color: #94a3b8;
+        font-size: 0.88rem;
         margin-top: 4px;
     }
-    .kpi-subtitle {
-        font-size: 0.8rem;
-        color: #059669;
+
+    /* 3D Glass Pill Tag */
+    .pill-3d {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: linear-gradient(135deg, rgba(35, 134, 92, 0.25) 0%, rgba(59, 130, 246, 0.25) 100%);
+        border: 1px solid rgba(121, 214, 163, 0.3);
+        border-radius: 999px;
+        padding: 5px 14px;
+        font-size: 0.76rem;
         font-weight: 600;
-        margin-top: 4px;
+        color: #79d6a3;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
 
-    /* Provenance Badges (Section 9 Requirement) */
-    .badge-measured {
-        background-color: #E0F2FE;
-        color: #0369A1;
-        padding: 3px 8px;
-        border-radius: 4px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-    }
-    .badge-calculated {
-        background-color: #DCFCE7;
-        color: #15803D;
-        padding: 3px 8px;
-        border-radius: 4px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-    }
-    .badge-imputed {
-        background-color: #FEF3C7;
-        color: #B45309;
-        padding: 3px 8px;
-        border-radius: 4px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-    }
-    .badge-forecast {
-        background-color: #F3E8FF;
-        color: #7E22CE;
-        padding: 3px 8px;
-        border-radius: 4px;
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
+    /* 3D Elevated KPI Cards with Real Shadow Depth */
+    .kpi-card-3d {
+        background: var(--bg-card);
+        border: 1px solid var(--border-glass);
+        border-top: 1px solid var(--border-glass-bright);
+        border-radius: 16px;
+        padding: 22px 24px;
+        box-shadow: 
+            0 12px 30px -8px rgba(0, 0, 0, 0.7),
+            0 4px 10px rgba(0, 0, 0, 0.4),
+            inset 0 1px 1px rgba(255, 255, 255, 0.15);
+        transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        transform: translateZ(0);
+        position: relative;
+        overflow: hidden;
     }
 
-    /* Evidence Panel for AI Grounding */
-    .evidence-box {
-        background-color: #F1F5F4;
-        border-left: 4px solid #142D3B;
+    .kpi-card-3d:hover {
+        transform: translateY(-5px) scale(1.015);
+        box-shadow: 
+            0 22px 45px -10px rgba(0, 0, 0, 0.85),
+            0 0 25px rgba(35, 134, 92, 0.3),
+            inset 0 1px 1px rgba(255, 255, 255, 0.3);
+        border-color: rgba(121, 214, 163, 0.45);
+    }
+
+    .kpi-title-3d {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #94a3b8;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+    }
+
+    .kpi-value-3d {
+        font-size: 2.1rem;
+        font-weight: 800;
+        color: #ffffff;
+        margin-top: 6px;
+        letter-spacing: -0.02em;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .kpi-subtitle-3d {
+        font-size: 0.82rem;
+        font-weight: 600;
+        margin-top: 6px;
+        color: #79d6a3;
+    }
+
+    /* 3D Provenance Badges */
+    .badge-3d-measured {
+        background: linear-gradient(135deg, rgba(3, 105, 161, 0.3) 0%, rgba(2, 132, 199, 0.2) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        color: #7dd3fc;
+        padding: 4px 10px;
         border-radius: 6px;
-        padding: 12px 16px;
-        margin-top: 10px;
-        font-size: 0.85rem;
+        font-size: 0.74rem;
+        font-weight: 700;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
     }
 
-    /* Sidebar nav styling */
-    .css-1d391kg {
-        background-color: #142D3B !important;
+    .badge-3d-calculated {
+        background: linear-gradient(135deg, rgba(21, 128, 61, 0.3) 0%, rgba(34, 197, 94, 0.2) 100%);
+        border: 1px solid rgba(74, 222, 128, 0.4);
+        color: #86efac;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+
+    .badge-3d-imputed {
+        background: linear-gradient(135deg, rgba(180, 83, 9, 0.3) 0%, rgba(245, 158, 11, 0.2) 100%);
+        border: 1px solid rgba(251, 191, 36, 0.4);
+        color: #fde047;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+
+    .badge-3d-forecast {
+        background: linear-gradient(135deg, rgba(126, 34, 206, 0.3) 0%, rgba(168, 85, 247, 0.2) 100%);
+        border: 1px solid rgba(192, 132, 252, 0.4);
+        color: #e9d5ff;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+
+    /* 3D Grounded Evidence Panel */
+    .evidence-box-3d {
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(11, 18, 33, 0.95) 100%);
+        border: 1px solid var(--border-glass);
+        border-left: 4px solid var(--accent-emerald);
+        border-radius: 12px;
+        padding: 16px 20px;
+        margin-top: 12px;
+        font-size: 0.88rem;
+        box-shadow: 0 10px 25px -8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    /* Streamlit Native UI Dark/Glass Enhancements */
+    [data-testid="stSidebar"] {
+        background-color: #060913 !important;
+        border-right: 1px solid var(--border-glass) !important;
+    }
+
+    [data-testid="stSidebarNav"] {
+        padding-top: 1rem;
+    }
+
+    /* Radio buttons in sidebar styled like 3D interactive pills */
+    .stRadio [role="radiogroup"] {
+        gap: 8px;
+    }
+
+    .stRadio label {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        padding: 8px 14px !important;
+        transition: all 0.25s ease;
+    }
+
+    .stRadio label:hover {
+        background: rgba(35, 134, 92, 0.15);
+        border-color: rgba(121, 214, 163, 0.3);
+        transform: translateX(3px);
+    }
+
+    /* Inputs, Selectboxes & Buttons */
+    div[data-baseweb="select"] > div,
+    input[type="text"],
+    input[type="number"],
+    .stTextInput > div > div {
+        background-color: rgba(15, 23, 42, 0.8) !important;
+        border: 1px solid var(--border-glass) !important;
+        border-radius: 10px !important;
+        color: #f8fafc !important;
+        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4) !important;
+    }
+
+    .stButton > button {
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+        color: #f8fafc !important;
+        border: 1px solid var(--border-glass) !important;
+        border-top: 1px solid var(--border-glass-bright) !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        padding: 8px 18px !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    .stButton > button:hover {
+        transform: translateY(-2px) !important;
+        border-color: rgba(121, 214, 163, 0.5) !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.7), 0 0 15px rgba(35, 134, 92, 0.3) !important;
+    }
+
+    /* Metric Cards */
+    div[data-testid="stMetric"] {
+        background: var(--bg-card);
+        border: 1px solid var(--border-glass);
+        border-radius: 14px;
+        padding: 16px 20px;
+        box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    /* Dataframe 3D Frame */
+    [data-testid="stDataFrame"] {
+        border: 1px solid var(--border-glass);
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 10px 25px -8px rgba(0, 0, 0, 0.7);
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
+# Plotly 3D Dark Template Helper
+def apply_3d_chart_theme(fig, height=360):
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#cbd5e1", family="Plus Jakarta Sans"),
+        height=height,
+        margin=dict(t=30, b=30, l=30, r=30),
+    )
+    return fig
+
 # -------------------------------------------------------------
-# 2. Header & Banner
+# 2. 3D Header & Hero Banner
 # -------------------------------------------------------------
 st.markdown(
     """
-    <div class="brand-container">
-        <div class="brand-title">🌱 CARBONWISE</div>
-        <div class="brand-tagline">Measure. Predict. Reduce.</div>
-        <div class="brand-sub">ML-Assisted Supply-Chain Carbon Footprint Tracker on SAP HANA Cloud</div>
+    <div class="brand-container-3d">
+        <div class="brand-header-flex">
+            <div>
+                <div class="brand-title-3d">🌱 CARBONWISE 3D</div>
+                <div class="brand-tagline-3d">Measure. Predict. Reduce.</div>
+                <div class="brand-sub-3d">ML-Assisted Supply-Chain Carbon Footprint Tracker on SAP HANA Cloud</div>
+            </div>
+            <div style="text-align: right;">
+                <span class="pill-3d">⚡ 3D Dynamic Engine</span><br>
+                <span style="font-size:0.75rem; color:#94a3b8; display:inline-block; margin-top:8px;">Scope 3 Transport Analytics</span>
+            </div>
+        </div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -188,7 +414,7 @@ st.markdown(
 # -------------------------------------------------------------
 # 3. Sidebar Navigation (The 6 Core Modules)
 # -------------------------------------------------------------
-st.sidebar.markdown("### 🧭 Navigation")
+st.sidebar.markdown("### 🧭 3D Navigation")
 nav_choice = st.sidebar.radio(
     "Navigation Menu",
     [
@@ -212,10 +438,10 @@ st.sidebar.caption(f"Refreshed: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
-    <div style="font-size:0.78rem; color:#64748B;">
-    <b>Team Split:</b><br>
+    <div style="font-size:0.78rem; color:#94a3b8; background:rgba(255,255,255,0.03); padding:10px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.06);">
+    <b>Equal Team Split:</b><br>
     • <b>Member 1:</b> Data & Carbon Tracking<br>
-    • <b>Member 2:</b> ML, RAG & AI Experience
+    • <b>Member 2:</b> ML, RAG & 3D AI Experience
     </div>
     """,
     unsafe_allow_html=True,
@@ -223,13 +449,12 @@ st.sidebar.markdown(
 
 
 # =============================================================
-# HOME DASHBOARD (Member 1)
+# SCREEN 1: HOME DASHBOARD (Member 1)
 # =============================================================
 if nav_choice == "Home Dashboard":
-    st.subheader("📊 Home Dashboard")
+    st.subheader("📊 Executive 3D Carbon Dashboard")
     st.caption("High-level visibility into shipment activity, carbon footprint, and primary emission drivers.")
 
-    # Top KPI cards: total shipments, total emissions (kg CO2e), supplier count, and missing-value count
     hotspots = get_hotspots(top_n=5)
     by_mode = get_emissions_by_mode()
     by_supplier = get_emissions_by_supplier()
@@ -247,10 +472,10 @@ if nav_choice == "Home Dashboard":
     with col1:
         st.markdown(
             f"""
-            <div class="kpi-card">
-                <div class="kpi-title">Total Shipments</div>
-                <div class="kpi-value">{total_shipments:,}</div>
-                <div class="kpi-subtitle">Scope 3 Inbound Records</div>
+            <div class="kpi-card-3d">
+                <div class="kpi-title-3d">Total Shipments</div>
+                <div class="kpi-value-3d">{total_shipments:,}</div>
+                <div class="kpi-subtitle-3d">Scope 3 Inbound Records</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -259,10 +484,10 @@ if nav_choice == "Home Dashboard":
         total_tonnes = hotspots["total_emissions_kg"] / 1000.0
         st.markdown(
             f"""
-            <div class="kpi-card" style="border-left-color: #142D3B;">
-                <div class="kpi-title">Total Emissions</div>
-                <div class="kpi-value">{total_tonnes:,.1f} <span style="font-size:1.1rem; color:#64748B;">t CO2e</span></div>
-                <div class="kpi-subtitle">Calculated via Official Factors</div>
+            <div class="kpi-card-3d" style="border-top-color: #3b82f6;">
+                <div class="kpi-title-3d">Total Emissions</div>
+                <div class="kpi-value-3d">{total_tonnes:,.1f} <span style="font-size:1.1rem; color:#94a3b8;">t CO2e</span></div>
+                <div class="kpi-subtitle-3d" style="color:#60a5fa;">Calculated via Official Factors</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -270,10 +495,10 @@ if nav_choice == "Home Dashboard":
     with col3:
         st.markdown(
             f"""
-            <div class="kpi-card" style="border-left-color: #79D6A3;">
-                <div class="kpi-title">Active Suppliers</div>
-                <div class="kpi-value">{len(by_supplier)}</div>
-                <div class="kpi-subtitle">Global Sourcing Base</div>
+            <div class="kpi-card-3d" style="border-top-color: #79d6a3;">
+                <div class="kpi-title-3d">Active Suppliers</div>
+                <div class="kpi-value-3d">{len(by_supplier)}</div>
+                <div class="kpi-subtitle-3d" style="color:#79d6a3;">Global Sourcing Base</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -281,10 +506,10 @@ if nav_choice == "Home Dashboard":
     with col4:
         st.markdown(
             f"""
-            <div class="kpi-card" style="border-left-color: #D97706;">
-                <div class="kpi-title">Missing-Value Count</div>
-                <div class="kpi-value">{missing_count}</div>
-                <div class="kpi-subtitle" style="color:#D97706;">Incomplete Input Records</div>
+            <div class="kpi-card-3d" style="border-top-color: #f59e0b;">
+                <div class="kpi-title-3d">Missing-Value Count</div>
+                <div class="kpi-value-3d">{missing_count}</div>
+                <div class="kpi-subtitle-3d" style="color:#f59e0b;">Incomplete Input Records</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -292,18 +517,17 @@ if nav_choice == "Home Dashboard":
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # Main Visualizations
+    # Main Visualizations with 3D Dark Depth
     col_chart1, col_chart2 = st.columns([1, 1])
 
     with col_chart1:
-        st.markdown("#### Emissions by Transport Mode")
+        st.markdown("#### Emissions by Transport Mode (3D Donut)")
         if not by_mode.empty:
-            # Color palette matching visual identity: Dark navy (#142D3B), Forest green (#23865C), Mint (#79D6A3), Amber (#D97706)
             mode_colors = {
-                "Air": "#D97706",
-                "Road": "#23865C",
-                "Rail": "#79D6A3",
-                "Sea": "#142D3B",
+                "Air": "#f59e0b",
+                "Road": "#23865c",
+                "Rail": "#79d6a3",
+                "Sea": "#3b82f6",
             }
             fig_mode = px.pie(
                 by_mode,
@@ -311,10 +535,15 @@ if nav_choice == "Home Dashboard":
                 names="TRANSPORT_MODE",
                 color="TRANSPORT_MODE",
                 color_discrete_map=mode_colors,
-                hole=0.45,
+                hole=0.55,
             )
-            fig_mode.update_traces(textposition="inside", textinfo="percent+label")
-            fig_mode.update_layout(margin=dict(t=20, b=20, l=20, r=20), height=340)
+            fig_mode.update_traces(
+                textposition="inside",
+                textinfo="percent+label",
+                pull=[0.05, 0, 0, 0],
+                marker=dict(line=dict(color="#070b16", width=2)),
+            )
+            apply_3d_chart_theme(fig_mode, height=350)
             st.plotly_chart(fig_mode, use_container_width=True)
 
     with col_chart2:
@@ -327,18 +556,15 @@ if nav_choice == "Home Dashboard":
                 y="SUPPLIER_NAME",
                 orientation="h",
                 color="SUSTAINABILITY_RATING",
-                color_discrete_map={"A": "#23865C", "B": "#79D6A3", "C": "#D97706"},
+                color_discrete_map={"A": "#23865c", "B": "#79d6a3", "C": "#f59e0b"},
                 labels={"TOTAL_EMISSIONS_KG": "Emissions (kg CO2e)", "SUPPLIER_NAME": "Supplier"},
             )
-            fig_sup.update_layout(
-                yaxis=dict(autorange="reversed"),
-                margin=dict(t=20, b=20, l=20, r=20),
-                height=340,
-            )
+            fig_sup.update_layout(yaxis=dict(autorange="reversed"))
+            apply_3d_chart_theme(fig_sup, height=350)
             st.plotly_chart(fig_sup, use_container_width=True)
 
     # Emissions Over Time
-    st.markdown("#### Emissions Over Time (Monthly Trend)")
+    st.markdown("#### Emissions Over Time (Monthly Carbon Trajectory)")
     sql_monthly = """
         SELECT
             SUBSTR(S.SHIPMENT_DATE, 1, 7) AS MONTH_YEAR,
@@ -352,7 +578,7 @@ if nav_choice == "Home Dashboard":
     """
     df_monthly = db.query(sql_monthly)
     if not df_monthly.empty:
-        fig_time = px.line(
+        fig_time = px.area(
             df_monthly,
             x="MONTH_YEAR",
             y="TOTAL_EMISSIONS_KG",
@@ -360,19 +586,22 @@ if nav_choice == "Home Dashboard":
             line_shape="spline",
             labels={"MONTH_YEAR": "Month", "TOTAL_EMISSIONS_KG": "Total Emissions (kg CO2e)"},
         )
-        fig_time.update_traces(line=dict(color="#142D3B", width=3), marker=dict(size=8, color="#23865C"))
-        fig_time.update_layout(height=300, margin=dict(t=20, b=20, l=20, r=20))
+        fig_time.update_traces(
+            line=dict(color="#79d6a3", width=3),
+            marker=dict(size=8, color="#23865c", line=dict(color="#ffffff", width=1.5)),
+            fillcolor="rgba(35, 134, 92, 0.25)",
+        )
+        apply_3d_chart_theme(fig_time, height=320)
         st.plotly_chart(fig_time, use_container_width=True)
 
 
 # =============================================================
-# SHIPMENT MANAGEMENT (Member 1)
+# SCREEN 2: SHIPMENT MANAGEMENT (Member 1)
 # =============================================================
 elif nav_choice == "Shipment Management":
-    st.subheader("📦 Shipment Management")
-    st.caption("Searchable and filterable shipment inventory with data provenance tracking.")
+    st.subheader("📦 Shipment Inventory & Provenance Inspector")
+    st.caption("Searchable and filterable shipment inventory with full data provenance tracking.")
 
-    # Filters row
     col_f1, col_f2, col_f3, col_f4 = st.columns(4)
     with col_f1:
         sup_filter = st.selectbox(
@@ -426,7 +655,6 @@ elif nav_choice == "Shipment Management":
 
     st.write(f"Showing **{len(df_ship)}** matching shipment records:")
 
-    # Add Provenance tag column
     def get_provenance(row):
         if pd.isna(row["DISTANCE_KM"]) or pd.isna(row["WEIGHT_TONNES"]):
             return "⚠️ Incomplete (Requires ML)"
@@ -455,21 +683,23 @@ elif nav_choice == "Shipment Management":
         use_container_width=True,
     )
 
-    # Shipment Detail View (Section 4 Requirement)
-    st.markdown("#### 🔍 Shipment Provenance Detail View")
+    # 3D Shipment Detail View
+    st.markdown("#### 🔍 3D Calculation Provenance Inspector")
     selected_sid = st.selectbox("Select Shipment ID to inspect calculation provenance:", df_ship["SHIPMENT_ID"].tolist())
     if selected_sid:
         s_row = df_ship[df_ship["SHIPMENT_ID"] == selected_sid].iloc[0]
         st.markdown(
             f"""
-            <div class="evidence-box">
-                <b>Shipment ID:</b> {s_row['SHIPMENT_ID']} &nbsp;|&nbsp; 
+            <div class="evidence-box-3d">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <span style="font-size:1.05rem; font-weight:700; color:#ffffff;">Shipment ID: {s_row['SHIPMENT_ID']}</span>
+                    <span class="badge-3d-calculated">{s_row['PROVENANCE']}</span>
+                </div>
                 <b>Route:</b> {s_row['ORIGIN']} ➔ {s_row['DESTINATION']} &nbsp;|&nbsp; 
-                <b>Mode:</b> {s_row['TRANSPORT_MODE']} &nbsp;|&nbsp;
-                <b>Status:</b> <span class="badge-calculated">{s_row['PROVENANCE']}</span><br><br>
-                <b>Inputs:</b> Distance = <code>{s_row['DISTANCE_KM']} km</code>, Weight = <code>{s_row['WEIGHT_TONNES']} tonnes</code><br>
-                <b>Calculation Formula:</b> <code>Distance (km) × Weight (tonnes) × Emission Factor = Total kg CO2e</code><br>
-                <b>Persisted Result:</b> <code>{s_row['TOTAL_EMISSIONS_KG']} kg CO2e</code>
+                <b>Transport Mode:</b> {s_row['TRANSPORT_MODE']}<br><br>
+                <b>Inputs:</b> Distance = <code>{s_row['DISTANCE_KM']} km</code> &nbsp;|&nbsp; Weight = <code>{s_row['WEIGHT_TONNES']} tonnes</code><br>
+                <b>Formula:</b> <code>Distance (km) × Weight (tonnes) × Emission Factor = Total kg CO2e</code><br>
+                <b>Persisted Result:</b> <span style="font-size:1.1rem; font-weight:800; color:#79d6a3;">{s_row['TOTAL_EMISSIONS_KG']} kg CO2e</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -477,10 +707,10 @@ elif nav_choice == "Shipment Management":
 
 
 # =============================================================
-# ML PREDICTIONS & FORECASTS (Member 2)
+# SCREEN 3: ML PREDICTIONS & FORECASTS (Member 2)
 # =============================================================
 elif nav_choice == "ML Predictions & Forecasts":
-    st.subheader("🔮 ML Predictions & Forecasts")
+    st.subheader("🔮 Machine Learning Predictions & Forecasts")
     st.caption("Machine Learning gap-filling for incomplete shipments and time-series forward projections.")
 
     sec_choice = st.radio("Select View:", ["Section A: Missing-Data ML Estimation", "Section B: Emissions Forecasting"], horizontal=True)
@@ -489,7 +719,6 @@ elif nav_choice == "ML Predictions & Forecasts":
         st.markdown("### Section A: Missing-Data Gap Filling")
         st.info("ℹ️ **Design Rule:** Estimates are clearly labelled as ML imputed; never presented as measured facts.")
 
-        # Show incomplete shipment records with ML predictions
         sql_incomp = """
             SELECT
                 SHIPMENT_ID,
@@ -544,7 +773,6 @@ elif nav_choice == "ML Predictions & Forecasts":
         b_m = fc_res["baseline_metrics"]
         m_m = fc_res["model_metrics"]
 
-        # Evaluation metrics cards
         col_m1, col_m2, col_m3, col_m4 = st.columns(4)
         col_m1.metric("Naive Baseline MAE", f"{b_m['MAE']:,.0f} kg")
         col_m2.metric("ML Forecaster MAE", f"{m_m['MAE']:,.0f} kg")
@@ -573,7 +801,8 @@ elif nav_choice == "ML Predictions & Forecasts":
                 y=hist_df["TOTAL_EMISSIONS_KG"],
                 mode="lines+markers",
                 name="Historical Measured/Calculated",
-                line=dict(color="#142D3B", width=3),
+                line=dict(color="#3b82f6", width=3),
+                marker=dict(size=8, color="#60a5fa"),
             ))
             # Forecast
             fig.add_trace(go.Scatter(
@@ -581,9 +810,10 @@ elif nav_choice == "ML Predictions & Forecasts":
                 y=fc_df["PREDICTED_KG"],
                 mode="lines+markers",
                 name="ML Predicted Forecast",
-                line=dict(color="#23865C", width=3, dash="dash"),
+                line=dict(color="#79d6a3", width=3, dash="dash"),
+                marker=dict(size=8, color="#23865c"),
             ))
-            # 90% Upper and Lower bands
+            # 90% Confidence Interval
             fig.add_trace(go.Scatter(
                 x=fc_df["PERIOD_START"],
                 y=fc_df["UPPER_KG"],
@@ -597,28 +827,27 @@ elif nav_choice == "ML Predictions & Forecasts":
                 mode="lines",
                 line=dict(width=0),
                 fill="tonexty",
-                fillcolor="rgba(35, 134, 92, 0.2)",
+                fillcolor="rgba(35, 134, 92, 0.25)",
                 name="90% Prediction Interval",
             ))
 
             fig.update_layout(
-                title="Historical Emissions & Future Projections with Prediction Intervals",
+                title="Historical Emissions & Future Projections with 90% Prediction Intervals",
                 xaxis_title="Period",
                 yaxis_title="Total Emissions (kg CO2e)",
                 hovermode="x unified",
-                height=380,
             )
+            apply_3d_chart_theme(fig, height=380)
             st.plotly_chart(fig, use_container_width=True)
 
 
 # =============================================================
-# AI ASSISTANT (Member 2)
+# SCREEN 4: AI ASSISTANT (Member 2)
 # =============================================================
 elif nav_choice == "AI Assistant":
-    st.subheader("🤖 AI Assistant")
+    st.subheader("🤖 AI Assistant with Grounded Evidence")
     st.caption("Plain-language question answering backed by controlled database retrieval tools and feedback logging.")
 
-    # Suggested Questions (Section 4 Requirement)
     st.markdown("**Suggested Quick Questions:**")
     col_q1, col_q2, col_q3 = st.columns(3)
     p_query = None
@@ -629,7 +858,6 @@ elif nav_choice == "AI Assistant":
     if col_q3.button("✈️ Which transport mode has the highest emissions?"):
         p_query = "Which transport mode has the highest emissions?"
 
-    # Session State Chat History
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = [
             {
@@ -645,17 +873,15 @@ elif nav_choice == "AI Assistant":
             }
         ]
 
-    # Display History
     for idx, msg in enumerate(st.session_state.chat_messages):
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
             if msg.get("evidence"):
-                with st.expander("🔍 Evidence & Retrieved Database Records"):
+                with st.expander("🔍 3D Evidence & Retrieved Database Records"):
                     st.json(msg["evidence"])
             if msg.get("tool_used") and msg["tool_used"] != "system":
                 st.caption(f"🔧 Tool: `{msg['tool_used']}` | Latency: `{msg.get('response_ms', 0)} ms`")
 
-            # Feedback thumbs
             if msg["role"] == "assistant" and msg.get("log_id"):
                 lid = msg["log_id"]
                 fb1, fb2, fb_sp = st.columns([1, 1, 14])
@@ -668,7 +894,6 @@ elif nav_choice == "AI Assistant":
                         update_chat_feedback(lid, -1)
                         st.toast("Feedback recorded: Needs improvement (-1)", icon="⚠️")
 
-    # Input Box
     user_q = st.chat_input("Ask a question about your supply-chain emissions...") or p_query
 
     if user_q:
@@ -681,8 +906,7 @@ elif nav_choice == "AI Assistant":
                 res = agent_instance.execute_query(user_q)
                 st.markdown(res["answer"])
 
-                # Evidence Panel (Section 4 Requirement)
-                with st.expander("🔍 Evidence & Retrieved Database Records"):
+                with st.expander("🔍 3D Evidence & Retrieved Database Records"):
                     st.json(res["tool_output"])
 
                 st.caption(f"🔧 Tool: `{res['tool_used']}` | Latency: `{res['response_ms']} ms`")
@@ -698,10 +922,10 @@ elif nav_choice == "AI Assistant":
 
 
 # =============================================================
-# ALTERNATIVE RECOMMENDATIONS (Member 2)
+# SCREEN 5: ALTERNATIVE RECOMMENDATIONS (Member 2)
 # =============================================================
 elif nav_choice == "Alternative Recommendations":
-    st.subheader("⚖️ Alternative Recommendations")
+    st.subheader("⚖️ Multi-Objective Recommendations & 3D Trade-Off Space")
     st.caption("Multi-objective trade-off analysis: CO2 reduction vs cost impact vs lead-time delay.")
 
     st.markdown(
@@ -715,7 +939,6 @@ elif nav_choice == "Alternative Recommendations":
     df_recs = pd.DataFrame(trade_offs)
 
     if not df_recs.empty:
-        # Shipment Selector for side-by-side comparison (Section 4 Requirement)
         st.markdown("#### Compare Current Option with Eligible Alternatives")
         selected_shp = st.selectbox(
             "Select high-emission candidate shipment to evaluate:",
@@ -729,13 +952,13 @@ elif nav_choice == "Alternative Recommendations":
         with comp_col1:
             st.markdown(
                 f"""
-                <div class="kpi-card" style="border-left-color: #D97706;">
-                    <div class="kpi-title">Current Baseline Option</div>
-                    <div style="font-size:1.1rem; font-weight:700; margin-top:6px;">{first_opt['current_mode']} Freight</div>
-                    <div style="font-size:0.85rem; color:#64748B;">Route: {first_opt['origin']} ➔ {first_opt['destination']}</div>
-                    <hr style="margin:10px 0;">
-                    <div>Emissions: <b>{first_opt['current_emissions_kg']:,.1f} kg CO2e</b></div>
-                    <div>Transit Time: <b>1-2 days</b></div>
+                <div class="kpi-card-3d" style="border-top-color: #f59e0b;">
+                    <div class="kpi-title-3d">Current Baseline Option</div>
+                    <div style="font-size:1.15rem; font-weight:700; margin-top:6px; color:#ffffff;">{first_opt['current_mode']} Freight</div>
+                    <div style="font-size:0.85rem; color:#94a3b8;">Route: {first_opt['origin']} ➔ {first_opt['destination']}</div>
+                    <hr style="margin:12px 0; border-color:rgba(255,255,255,0.08);">
+                    <div>Emissions: <b style="color:#ffffff;">{first_opt['current_emissions_kg']:,.1f} kg CO2e</b></div>
+                    <div>Transit Time: <b style="color:#ffffff;">1-2 days</b></div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -744,13 +967,13 @@ elif nav_choice == "Alternative Recommendations":
         with comp_col2:
             st.markdown(
                 f"""
-                <div class="kpi-card" style="border-left-color: #23865C;">
-                    <div class="kpi-title">Recommended Modal Shift</div>
-                    <div style="font-size:1.1rem; font-weight:700; margin-top:6px; color:#23865C;">{first_opt['recommended_mode']} Freight</div>
-                    <div style="font-size:0.85rem; color:#64748B;">Feasibility: <b>{first_opt['feasibility']}</b></div>
-                    <hr style="margin:10px 0;">
-                    <div>Emissions: <b>{first_opt['recommended_emissions_kg']:,.1f} kg CO2e</b></div>
-                    <div>CO2 Saved: <b style="color:#059669;">-{first_opt['co2_saved_kg']:,.1f} kg ({first_opt['reduction_pct']}%)</b></div>
+                <div class="kpi-card-3d" style="border-top-color: #23865c;">
+                    <div class="kpi-title-3d">Recommended Modal Shift</div>
+                    <div style="font-size:1.15rem; font-weight:700; margin-top:6px; color:#79d6a3;">{first_opt['recommended_mode']} Freight</div>
+                    <div style="font-size:0.85rem; color:#94a3b8;">Feasibility: <b style="color:#79d6a3;">{first_opt['feasibility']}</b></div>
+                    <hr style="margin:12px 0; border-color:rgba(255,255,255,0.08);">
+                    <div>Emissions: <b style="color:#ffffff;">{first_opt['recommended_emissions_kg']:,.1f} kg CO2e</b></div>
+                    <div>CO2 Saved: <b style="color:#79d6a3;">-{first_opt['co2_saved_kg']:,.1f} kg ({first_opt['reduction_pct']}%)</b></div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -760,13 +983,13 @@ elif nav_choice == "Alternative Recommendations":
             cost_str = f"Saves INR {abs(first_opt['cost_delta_inr']):,.0f}" if first_opt['cost_delta_inr'] < 0 else f"+INR {first_opt['cost_delta_inr']:,.0f}"
             st.markdown(
                 f"""
-                <div class="kpi-card" style="border-left-color: #142D3B;">
-                    <div class="kpi-title">Trade-Off Analysis</div>
-                    <div style="font-size:1.1rem; font-weight:700; margin-top:6px;">Balance Check</div>
-                    <div style="font-size:0.85rem; color:#64748B;">Cost vs Lead Time</div>
-                    <hr style="margin:10px 0;">
-                    <div>Cost Delta: <b>{cost_str}</b></div>
-                    <div>Lead Time Delta: <b>+{first_opt['lead_time_delta_days']} extra days</b></div>
+                <div class="kpi-card-3d" style="border-top-color: #3b82f6;">
+                    <div class="kpi-title-3d">Trade-Off Analysis</div>
+                    <div style="font-size:1.15rem; font-weight:700; margin-top:6px; color:#ffffff;">Balance Check</div>
+                    <div style="font-size:0.85rem; color:#94a3b8;">Cost vs Lead Time</div>
+                    <hr style="margin:12px 0; border-color:rgba(255,255,255,0.08);">
+                    <div>Cost Delta: <b style="color:#ffffff;">{cost_str}</b></div>
+                    <div>Lead Time Delta: <b style="color:#ffffff;">+{first_opt['lead_time_delta_days']} extra days</b></div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -774,26 +997,61 @@ elif nav_choice == "Alternative Recommendations":
 
         st.markdown("<br>", unsafe_allow_html=True)
 
-        # Trade-Off Frontier Scatter
-        fig_scatter = px.scatter(
-            df_recs,
-            x="lead_time_delta_days",
-            y="co2_saved_kg",
-            color="reduction_pct",
-            size="weight_tonnes",
-            hover_data=["shipment_id", "current_mode", "recommended_mode", "cost_delta_inr"],
-            labels={
-                "lead_time_delta_days": "Additional Lead Time (Days)",
-                "co2_saved_kg": "Carbon Saved (kg CO2e)",
-                "reduction_pct": "Reduction %",
-            },
-            title="Trade-Off Frontier: Carbon Reduction vs Transit Delay",
-            color_continuous_scale="Viridis",
-        )
-        fig_scatter.update_layout(height=360)
-        st.plotly_chart(fig_scatter, use_container_width=True)
+        # 3D vs 2D Perspective Toggle
+        col_v1, col_v2 = st.columns([2, 1])
+        with col_v1:
+            st.markdown("#### Trade-Off Space Visualizer")
+        with col_v2:
+            view_mode = st.radio("Visualization Perspective:", ["3D Interactive Space", "2D Trade-Off Curve"], horizontal=True)
 
-        # Table
+        if view_mode == "3D Interactive Space":
+            # True 3D Scatter Plot: X = Lead Time Delta, Y = Cost Delta, Z = CO2 Saved
+            fig_3d = px.scatter_3d(
+                df_recs,
+                x="lead_time_delta_days",
+                y="cost_delta_inr",
+                z="co2_saved_kg",
+                color="reduction_pct",
+                size="weight_tonnes",
+                hover_data=["shipment_id", "current_mode", "recommended_mode"],
+                labels={
+                    "lead_time_delta_days": "Lead Time Delta (+Days)",
+                    "cost_delta_inr": "Cost Delta (INR)",
+                    "co2_saved_kg": "Carbon Saved (kg CO2e)",
+                    "reduction_pct": "Reduction %",
+                },
+                title="3D Pareto Frontier Space: Transit Delay × Cost Delta × Carbon Saved",
+                color_continuous_scale="Viridis",
+            )
+            fig_3d.update_layout(
+                scene=dict(
+                    xaxis=dict(backgroundcolor="rgba(0,0,0,0)", gridcolor="rgba(255,255,255,0.1)", title="Delay (Days)"),
+                    yaxis=dict(backgroundcolor="rgba(0,0,0,0)", gridcolor="rgba(255,255,255,0.1)", title="Cost (INR)"),
+                    zaxis=dict(backgroundcolor="rgba(0,0,0,0)", gridcolor="rgba(255,255,255,0.1)", title="CO2 Saved (kg)"),
+                ),
+            )
+            apply_3d_chart_theme(fig_3d, height=520)
+            st.plotly_chart(fig_3d, use_container_width=True)
+            st.caption("💡 *Tip: Click and drag in the 3D space to rotate angles, scroll to zoom, and right-click to pan.*")
+        else:
+            fig_scatter = px.scatter(
+                df_recs,
+                x="lead_time_delta_days",
+                y="co2_saved_kg",
+                color="reduction_pct",
+                size="weight_tonnes",
+                hover_data=["shipment_id", "current_mode", "recommended_mode", "cost_delta_inr"],
+                labels={
+                    "lead_time_delta_days": "Additional Lead Time (Days)",
+                    "co2_saved_kg": "Carbon Saved (kg CO2e)",
+                    "reduction_pct": "Reduction %",
+                },
+                title="2D Trade-Off Frontier: Carbon Reduction vs Transit Delay",
+                color_continuous_scale="Viridis",
+            )
+            apply_3d_chart_theme(fig_scatter, height=380)
+            st.plotly_chart(fig_scatter, use_container_width=True)
+
         st.markdown("#### Full Recommendation Portfolio")
         st.dataframe(
             df_recs[[
@@ -816,15 +1074,14 @@ elif nav_choice == "Alternative Recommendations":
 
 
 # =============================================================
-# CHAT HISTORY & REPORTS (Member 2)
+# SCREEN 6: CHAT HISTORY & REPORTS (Member 2)
 # =============================================================
 elif nav_choice == "Chat History & Reports":
-    st.subheader("📜 Chat History & Reports")
+    st.subheader("📜 Chat History & Audit Trail")
     st.caption("Audit trail of all natural language questions, tool calls, and user ratings stored in CARBON.CHAT_LOGS.")
 
     logs_df = get_chat_logs(limit=50)
 
-    # Top summary metrics
     col_l1, col_l2, col_l3 = st.columns(3)
     with col_l1:
         st.metric("Total Logged Inquiries", len(logs_df))
@@ -838,7 +1095,6 @@ elif nav_choice == "Chat History & Reports":
     st.markdown("<br>", unsafe_allow_html=True)
 
     if not logs_df.empty:
-        # Table of history
         st.dataframe(
             logs_df[[
                 "LOG_ID", "ASKED_AT", "QUESTION", "TOOL_USED", "RESPONSE_MS", "FEEDBACK"
@@ -853,7 +1109,6 @@ elif nav_choice == "Chat History & Reports":
             use_container_width=True,
         )
 
-        # Export report button (Section 4 Requirement)
         csv_bytes = logs_df.to_csv(index=False).encode("utf-8")
         st.download_button(
             label="📥 Export Chat History & Audit Log (CSV)",
