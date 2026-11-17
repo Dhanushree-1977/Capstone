@@ -389,6 +389,22 @@ def apply_3d_chart_theme(fig, height=360):
     )
     return fig
 
+
+def safe_json_data(data):
+    """Recursively sanitizes dict/list to ensure 100% valid JSON without NaN or non-serializable objects."""
+    import numpy as np
+    if isinstance(data, dict):
+        return {str(k): safe_json_data(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [safe_json_data(v) for v in data]
+    elif isinstance(data, float):
+        if pd.isna(data) or np.isnan(data) or np.isinf(data):
+            return None
+        return round(data, 4)
+    elif hasattr(data, "item"):
+        return data.item()
+    return data
+
 # -------------------------------------------------------------
 # 2. 3D Header & Hero Banner
 # -------------------------------------------------------------
@@ -850,20 +866,28 @@ elif nav_choice == "AI Assistant":
 
     st.markdown("**Suggested Quick Questions:**")
     col_q1, col_q2, col_q3 = st.columns(3)
+    col_q4, col_q5, col_q6 = st.columns(3)
     p_query = None
-    if col_q1.button("🏢 Which supplier has the highest emissions?"):
+
+    if col_q1.button("🏢 Highest Emission Supplier?"):
         p_query = "Which supplier has the highest emissions?"
-    if col_q2.button("📅 What were total emissions last month?"):
+    if col_q2.button("📅 Total Emissions Last Month?"):
         p_query = "What were total emissions last month?"
-    if col_q3.button("✈️ Which transport mode has the highest emissions?"):
+    if col_q3.button("✈️ Highest Emission Mode?"):
         p_query = "Which transport mode has the highest emissions?"
+    if col_q4.button("🔍 Why Emissions High in Q4?"):
+        p_query = "Why were our emissions high last quarter?"
+    if col_q5.button("⚖️ How to Cut Air Emissions?"):
+        p_query = "How can we reduce our carbon emissions from air freight?"
+    if col_q6.button("📦 List Air Shipments"):
+        p_query = "List all air freight shipments"
 
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = [
             {
                 "role": "assistant",
                 "content": (
-                    "Hello! I am your **CARBONWISE AI Assistant**. I provide grounded answers about your Scope 3 "
+                    "Hello! I am your **CARBONWISE AI Assistant**. I provide grounded, accurate answers about your Scope 3 "
                     "transport footprint, forecast future emissions, and evaluate cost/lead-time trade-offs. "
                     "How can I assist you today?"
                 ),
@@ -878,7 +902,7 @@ elif nav_choice == "AI Assistant":
             st.markdown(msg["content"])
             if msg.get("evidence"):
                 with st.expander("🔍 3D Evidence & Retrieved Database Records"):
-                    st.json(msg["evidence"])
+                    st.json(safe_json_data(msg["evidence"]))
             if msg.get("tool_used") and msg["tool_used"] != "system":
                 st.caption(f"🔧 Tool: `{msg['tool_used']}` | Latency: `{msg.get('response_ms', 0)} ms`")
 
@@ -903,21 +927,35 @@ elif nav_choice == "AI Assistant":
 
         with st.chat_message("assistant"):
             with st.spinner("Retrieving database records and generating grounded answer..."):
-                res = agent_instance.execute_query(user_q)
-                st.markdown(res["answer"])
+                try:
+                    res = agent_instance.execute_query(user_q)
+                    answer = res["answer"]
+                    tool_used = res["tool_used"]
+                    evidence = safe_json_data(res["tool_output"])
+                    resp_ms = res["response_ms"]
+                    log_id = res["log_id"]
+                except Exception as err:
+                    answer = f"⚠️ An error occurred while processing your request: {str(err)}"
+                    tool_used = "error"
+                    evidence = {"error": str(err)}
+                    resp_ms = 0
+                    log_id = None
 
-                with st.expander("🔍 3D Evidence & Retrieved Database Records"):
-                    st.json(res["tool_output"])
+                st.markdown(answer)
 
-                st.caption(f"🔧 Tool: `{res['tool_used']}` | Latency: `{res['response_ms']} ms`")
+                if evidence:
+                    with st.expander("🔍 3D Evidence & Retrieved Database Records"):
+                        st.json(evidence)
+
+                st.caption(f"🔧 Tool: `{tool_used}` | Latency: `{resp_ms} ms`")
 
                 st.session_state.chat_messages.append({
                     "role": "assistant",
-                    "content": res["answer"],
-                    "tool_used": res["tool_used"],
-                    "evidence": res["tool_output"],
-                    "response_ms": res["response_ms"],
-                    "log_id": res["log_id"],
+                    "content": answer,
+                    "tool_used": tool_used,
+                    "evidence": evidence,
+                    "response_ms": resp_ms,
+                    "log_id": log_id,
                 })
 
 

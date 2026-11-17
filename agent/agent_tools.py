@@ -6,6 +6,7 @@ and integrated wrappers for query_shipments, calculate_emissions, predict_missin
 
 from typing import Any, Dict, List, Optional
 import pandas as pd
+from src.db import db
 from src.query_functions import (
     get_shipments_with_emissions,
     get_emissions_by_mode,
@@ -74,6 +75,25 @@ def generate_report() -> Dict[str, Any]:
     hotspots = get_hotspots(top_n=5)
     recs_summary = get_recommendation_summary()
     forecast_data = forecast_emissions(period_months=3)
+    df_mode = get_emissions_by_mode()
+    mode_records = df_mode.to_dict(orient="records") if not df_mode.empty else []
+
+    # Monthly breakdown for period-specific queries
+    sql_monthly = """
+        SELECT
+            SUBSTR(S.SHIPMENT_DATE, 1, 7) AS MONTH_YEAR,
+            COUNT(*) AS SHIPMENTS_COUNT,
+            ROUND(SUM(R.TOTAL_EMISSIONS_KG), 2) AS TOTAL_EMISSIONS_KG
+        FROM CARBON.SHIPMENTS S
+        JOIN CARBON.EMISSION_RESULTS R ON S.SHIPMENT_ID = R.SHIPMENT_ID
+        WHERE S.SHIPMENT_DATE IS NOT NULL
+        GROUP BY SUBSTR(S.SHIPMENT_DATE, 1, 7)
+        ORDER BY MONTH_YEAR DESC
+    """
+    df_monthly = db.query(sql_monthly)
+    monthly_records = df_monthly.to_dict(orient="records") if not df_monthly.empty else []
+    latest_month = monthly_records[0] if monthly_records else {}
+    prev_month = monthly_records[1] if len(monthly_records) > 1 else {}
 
     return {
         "status": "success",
@@ -82,7 +102,11 @@ def generate_report() -> Dict[str, Any]:
         "total_emissions_tonnes": round(hotspots["total_emissions_kg"] / 1000.0, 2),
         "air_freight_emissions_share": f"{hotspots['air_share_pct']}%",
         "top_mode": hotspots["top_mode"],
-        "top_suppliers": hotspots["top_suppliers"][:3],
+        "mode_breakdown": mode_records,
+        "top_suppliers": hotspots["top_suppliers"],
+        "latest_month": latest_month,
+        "previous_month": prev_month,
+        "monthly_records": monthly_records,
         "reduction_potential_tonnes": recs_summary["total_co2_saved_tonnes"],
         "reduction_potential_pct": f"{recs_summary['avg_reduction_pct']}%",
         "next_quarter_forecast_tonnes": forecast_data["total_projected_tonnes"],
@@ -104,11 +128,12 @@ def query_shipments(
 ) -> Dict[str, Any]:
     """Fetches shipment and emission records from the database."""
     df = get_shipments_with_emissions(supplier_id=supplier_id, transport_mode=transport_mode, limit=limit)
+    df_clean = df.fillna("N/A")
     return {
         "status": "success",
         "tool": "query_shipments",
         "count": len(df),
-        "shipments": df.to_dict(orient="records"),
+        "shipments": df_clean.to_dict(orient="records"),
         "summary": f"Retrieved {len(df)} shipments matching query filters.",
     }
 
