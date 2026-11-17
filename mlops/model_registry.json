@@ -42,8 +42,19 @@
       "model_rmse": 388517.57,
       "model_mape_pct": 123.02,
       "improvement_pct": 0.0,
+      "status": "ARCHIVED"
+    },
+    {
+      "model_name": "Carbon-Forecaster-Ridge",
+      "version": "v20261117-221852",
+      "registered_at": "2026-11-17T22:18:52.035131",
+      "baseline_mae": 113246.42,
+      "model_mae": 379731.33,
+      "model_rmse": 388517.57,
+      "model_mape_pct": 123.02,
+      "improvement_pct": 0.0,
       "status": "PRODUCTION"
     }
   ],
-  "current_production_version": "v20261117-200600"
+  "current_production_version": "v20261117-221852"
 }

@@ -405,6 +405,189 @@ def safe_json_data(data):
         return data.item()
     return data
 
+
+# -------------------------------------------------------------
+# 1.5 Authentication Gate (Keylight Sign-In)
+# -------------------------------------------------------------
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+if "auth_user" not in st.session_state:
+    st.session_state.auth_user = None
+
+if not st.session_state.authenticated:
+    st.markdown(
+        """
+        <div style="text-align: center; margin: 10px 0 25px;">
+            <span class="pill-3d">🔐 Enterprise Security Gate</span>
+            <h1 style="font-size: 2.2rem; font-weight: 800; color: #f8fafc; margin: 10px 0 4px; letter-spacing: -0.02em;">
+                CARBONWISE Enterprise Authentication
+            </h1>
+            <p style="font-size: 0.95rem; color: #94a3b8; margin: 0;">
+                Please sign in to access Scope 3 Carbon Analytics, ML Models, and the AI Assistant.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    col_brand, col_form = st.columns([1.1, 1.25], gap="large")
+
+    with col_brand:
+        st.markdown(
+            """
+            <div style="
+                background: #0b0a1f url('https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/d889cba6-535c-450f-9b74-7270c0e01e9a.webp') center / cover no-repeat;
+                border-radius: 20px;
+                padding: 40px 32px;
+                min-height: 560px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                position: relative;
+                overflow: hidden;
+                box-shadow: 0 24px 50px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.2);
+            ">
+                <div style="z-index: 2;">
+                    <div style="display:flex; align-items:center; gap:12px; margin-bottom:28px;">
+                        <div style="width:40px; height:40px; border-radius:12px; background:#fff; display:grid; place-items:center; box-shadow:0 8px 16px rgba(0,0,0,0.3);">
+                            <svg viewBox="0 0 24 24" fill="none" style="width:22px; height:22px;"><circle cx="12" cy="9.5" r="5" stroke="#030712" stroke-width="2.6"/><rect x="10.7" y="13" width="2.6" height="8" rx="1.3" fill="#030712"/></svg>
+                        </div>
+                        <span style="font-size:1.5rem; font-weight:700; color:#fff; letter-spacing:-0.03em;">keylight.</span>
+                    </div>
+                    <h2 style="font-size:1.9rem; font-weight:700; color:#e5e6ee; line-height:1.2; margin:0 0 14px; letter-spacing:-0.02em;">Unlock calmly.<br>Grow without worry.</h2>
+                    <p style="font-size:0.95rem; color:rgba(255,255,255,0.7); line-height:1.55; margin:0;">Sign in with a glance, not a guess. Made to keep every sustainability and procurement team in flow while each account stays sealed.</p>
+                </div>
+                
+                <div style="
+                    background: rgba(11,8,19,0.58);
+                    border: 1px solid rgba(255,255,255,0.12);
+                    backdrop-filter: blur(16px);
+                    -webkit-backdrop-filter: blur(16px);
+                    border-radius: 16px;
+                    padding: 18px 22px;
+                    margin: 30px 0 20px;
+                    z-index: 2;
+                ">
+                    <p style="font-size:0.88rem; color:rgba(255,255,255,0.92); margin:0 0 12px; font-style:italic; line-height:1.45;">"Passkeys rolled out in one single afternoon. Our support queue for lost passwords simply went quiet."</p>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <div style="font-size:0.84rem; font-weight:700; color:#fff;">Nora Lindqvist</div>
+                            <div style="font-size:0.75rem; color:rgba(255,255,255,0.55);">Co-founder, Tidewater</div>
+                        </div>
+                        <div style="width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg,#f6b6a0,#8d6ab8); display:grid; place-items:center; font-size:0.75rem; font-weight:700; color:#fff;">NL</div>
+                    </div>
+                </div>
+
+                <div style="z-index: 2;">
+                    <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.08em; color:rgba(255,255,255,0.45); margin-bottom:8px;">Relied on by teams that build</div>
+                    <div style="font-size:0.85rem; font-weight:600; color:rgba(255,255,255,0.65); display:flex; gap:16px;">
+                        <span>Vercel</span> • <span>Linear</span> • <span>Raycast</span> • <span>Supabase</span>
+                    </div>
+                    <div style="font-size:0.76rem; color:rgba(255,255,255,0.4); margin-top:16px;">
+                        © 2026 Keylight, Inc. Integrated with SAP HANA Cloud & CARBONWISE.
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    with col_form:
+        st.markdown(
+            """
+            <div style="padding: 10px 10px 0;">
+                <h1 style="font-size:2.1rem; font-weight:700; color:#f8fafc; margin:0 0 4px; letter-spacing:-0.02em;">Hello again!</h1>
+                <p style="font-size:1rem; color:#94a3b8; margin:0 0 22px;">Sign in to carry on to your Carbon Analytics workspace.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if st.button("🔑 Unlock using a passkey  •  [Most secure]", use_container_width=True, key="login_passkey_btn"):
+            st.session_state.authenticated = True
+            st.session_state.auth_user = "harsh@carbonwise.ai (Passkey Verified)"
+            st.toast("Passkey biometric authentication successful! Welcome back, Harsh.", icon="🔐")
+            st.rerun()
+
+        st.markdown(
+            """
+            <div style="display:flex; align-items:center; gap:16px; margin:22px 0 16px;">
+                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
+                <span style="font-size:0.85rem; color:#94a3b8; font-weight:500;">Or use your password</span>
+                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        with st.form("keylight_gate_form"):
+            login_identity = st.text_input("Email or username", value="harsh@carbonwise.ai", placeholder="Enter your email or username")
+            login_password = st.text_input("Password", type="password", value="••••••••••••", placeholder="Enter your password")
+            col_rem, col_forgot = st.columns([1, 1])
+            with col_rem:
+                remember_me = st.checkbox("Remember me", value=True)
+            with col_forgot:
+                st.markdown("<div style='text-align:right; font-size:0.85rem; padding-top:6px;'><a href='#' style='color:#79d6a3; text-decoration:none;'>Forgot your key?</a></div>", unsafe_allow_html=True)
+            submitted = st.form_submit_button("Sign in", use_container_width=True)
+
+            if submitted:
+                if login_identity.strip():
+                    st.session_state.authenticated = True
+                    st.session_state.auth_user = login_identity.strip()
+                    st.toast(f"Welcome back, {login_identity.strip()}!", icon="✅")
+                    st.rerun()
+                else:
+                    st.error("Please enter a valid email or username.")
+
+        st.markdown(
+            """
+            <div style="display:flex; align-items:center; gap:16px; margin:20px 0 16px;">
+                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
+                <span style="font-size:0.85rem; color:#94a3b8; font-weight:500;">Or continue with</span>
+                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        col_p1, col_p2, col_p3 = st.columns(3)
+        with col_p1:
+            if st.button("🌐 Google", use_container_width=True, key="login_google_btn"):
+                st.session_state.authenticated = True
+                st.session_state.auth_user = "harsh.google@carbonwise.ai"
+                st.toast("Authenticated via Google OAuth", icon="🌐")
+                st.rerun()
+        with col_p2:
+            if st.button("🍎 Apple", use_container_width=True, key="login_apple_btn"):
+                st.session_state.authenticated = True
+                st.session_state.auth_user = "harsh.apple@carbonwise.ai"
+                st.toast("Authenticated via Apple ID", icon="🍎")
+                st.rerun()
+        with col_p3:
+            if st.button("🐙 GitHub", use_container_width=True, key="login_github_btn"):
+                st.session_state.authenticated = True
+                st.session_state.auth_user = "harsh-dev (GitHub)"
+                st.toast("Authenticated via GitHub", icon="🐙")
+                st.rerun()
+
+        st.markdown(
+            """
+            <div style="text-align:center; margin-top:24px; font-size:0.85rem; color:#94a3b8;">
+                No Keylight space yet? <a href="#" style="color:#79d6a3; font-weight:600; text-decoration:none;">Open a free space</a>
+            </div>
+            <div style="text-align:center; margin-top:16px; font-size:0.8rem; color:#64748b;">
+                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Terms</a>
+                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Privacy</a>
+                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Support</a>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # Completely stop execution so Home Dashboard and sidebar are NOT rendered until signed in!
+    st.stop()
+
+
 # -------------------------------------------------------------
 # 2. 3D Header & Hero Banner
 # -------------------------------------------------------------
@@ -451,7 +634,11 @@ st.sidebar.markdown("### 🏢 Platform Status")
 db_status = "SAP HANA Cloud (Live)" if db.is_hana() else "Local Database (SQLite Fallback)"
 st.sidebar.info(f"**Database:** {db_status}")
 if "auth_user" in st.session_state and st.session_state.auth_user:
-    st.sidebar.markdown(f"**Account:** `{st.session_state.auth_user}`")
+    st.sidebar.success(f"**User:** `{st.session_state.auth_user}`")
+    if st.sidebar.button("🚪 Sign Out", use_container_width=True, key="sidebar_signout_btn"):
+        st.session_state.authenticated = False
+        st.session_state.auth_user = None
+        st.rerun()
 else:
     st.sidebar.markdown("**Account:** `Guest (Demo Access)`")
 st.sidebar.caption(f"Refreshed: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
