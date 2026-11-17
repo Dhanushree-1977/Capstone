@@ -959,36 +959,52 @@ elif nav_choice == "ML Predictions & Forecasts":
 
             st.dataframe(pd.DataFrame(records), use_container_width=True)
 
-        st.markdown("#### Benchmark: Missing-Data Evaluation vs Average-Fill Baseline")
+        st.markdown("#### 🗺️ Benchmark: Corridor-Aware ML Imputer vs Average-Fill Baseline")
+        st.caption("Evaluated across 10%, 30%, and 50% simulated missing data rates with Route-Corridor Geocoding.")
         eval_metrics = estimator.evaluate_at_missing_levels()
         if eval_metrics:
             m_rows = []
             for lvl, d in eval_metrics.items():
                 m_rows.append({
-                    "Missingness Level": lvl,
-                    "Average-Fill Baseline MAE": f"{d['baseline_mae']} kg",
-                    "Random Forest ML MAE": f"{d['ml_mae']} kg",
+                    "Missingness Rate": lvl.replace("_", " "),
+                    "Average-Fill Baseline MAE": f"{d['baseline_mae']:,.1f} kg",
+                    "Corridor-Aware ML MAE": f"{d['ml_mae']:,.1f} kg",
+                    "MAE Error Reduction": f"{d.get('mae_reduction_pct', 0.0)}%",
                     "RMSE Reduction": f"{d['baseline_rmse'] - d['ml_rmse']:,.1f} kg",
-                    "R-Squared Score": d["ml_r2"],
+                    "R² Goodness of Fit": f"{d['ml_r2']:.4f}",
                 })
             st.dataframe(pd.DataFrame(m_rows), use_container_width=True)
 
     else:
-        st.markdown("### Section B: Time-Series Emissions Forecasting")
-        st.caption("Chronological time-based split evaluated against the Naive Baseline (next period = last period).")
+        st.markdown("### Section B: Multi-Model Emissions Forecasting")
+        st.caption("Chronological time-based split (75% Train, 25% Test) evaluated across 6 time-series models against the Naive Baseline.")
 
         fc_res = train_and_evaluate_forecaster()
         b_m = fc_res["baseline_metrics"]
         m_m = fc_res["model_metrics"]
 
+        st.info(f"🏆 **Selected Champion:** `{fc_res.get('champion_name', 'Ensemble Forecaster')}` achieves **{fc_res.get('improvement_pct', 0.0)}% MAE error reduction** over persistence baseline.")
+
         col_m1, col_m2, col_m3, col_m4 = st.columns(4)
         col_m1.metric("Naive Baseline MAE", f"{b_m['MAE']:,.0f} kg")
-        col_m2.metric("ML Forecaster MAE", f"{m_m['MAE']:,.0f} kg")
-        col_m3.metric("MAPE", f"{m_m['MAPE_pct']}%")
-        col_m4.metric("Split Standard", "Time-based (Non-random)")
+        col_m2.metric("Champion Model MAE", f"{m_m['MAE']:,.0f} kg", delta=f"-{fc_res.get('improvement_pct', 0.0)}% MAE", delta_color="normal")
+        col_m3.metric("sMAPE Error", f"{m_m['sMAPE_pct']}%")
+        col_m4.metric("Temporal Granularity", "Weekly (53 Data Points)")
+
+        st.markdown("#### 🏆 Multi-Model Competition Leaderboard")
+        comp_df = pd.DataFrame(fc_res.get("model_comparison_table", []))
+        if not comp_df.empty:
+            st.dataframe(comp_df.rename(columns={
+                "Model": "Model Architecture",
+                "MAE": "MAE (kg CO2e)",
+                "RMSE": "RMSE (kg CO2e)",
+                "MAPE_pct": "MAPE (%)",
+                "sMAPE_pct": "sMAPE (%)",
+                "Status": "Status / Selection"
+            }), use_container_width=True)
 
         st.markdown("<br>", unsafe_allow_html=True)
-        horizon = st.slider("Select Forecast Horizon (Months Ahead):", 1, 6, 4)
+        horizon = st.slider("Select Forecast Horizon (Periods Ahead):", 1, 8, 4)
 
         if st.button("🚀 Re-calculate & Store Forward Forecasts"):
             generate_future_forecasts(periods=horizon, save_to_db=True)
