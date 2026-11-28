@@ -54,16 +54,19 @@ An enterprise decision-support prototype for small and mid-sized businesses (SME
 
 ---
 
-## 🗄️ Database Structure (8 Tables in CARBON Schema)
+## 🗄️ Database Structure (11 Tables in CARBON Schema)
 
-1. `CARBON.SUPPLIERS`: Master data of suppliers, locations, and sustainability ratings.
-2. `CARBON.EMISSION_FACTORS`: Official emission factors (kg CO2e per tonne-km) by transport mode.
+1. `CARBON.SUPPLIERS`: Master data of suppliers, locations, and sustainability ratings (`A`, `B`, `C`).
+2. `CARBON.EMISSION_FACTORS`: Official GLEC emission factors (kg CO2e per tonne-km) by transport mode.
 3. `CARBON.SHIPMENTS`: Logistics shipment records with distances, weights, and transport modes.
 4. `CARBON.SHIPMENTS_TRUTH`: Complete reference values for ML evaluation and accuracy auditing.
-5. `CARBON.EMISSION_RESULTS`: Calculated and estimated emissions per shipment.
+5. `CARBON.EMISSION_RESULTS`: Calculated and estimated emissions per shipment (GLEC standard).
 6. `CARBON.FORECASTS`: Multi-period forward predictions with upper and lower 90% confidence intervals.
 7. `CARBON.ALTERNATIVES`: Sourcing and modal alternatives for low-carbon trade-off recommendations.
 8. `CARBON.CHAT_LOGS`: Full history of user questions, tool calls, latencies, and user feedback ratings.
+9. `CARBON.ALERTS`: Proactive emission anomaly notifications, threshold violations, and critical spikes.
+10. `CARBON.GOALS`: Enterprise carbon reduction targets, modal caps, and science-based glidepaths.
+11. `CARBON.RECOMMENDATIONS_STATE`: Persistent decarbonization initiatives register with live status tracking.
 
 ---
 
@@ -111,7 +114,11 @@ python load_member2_data.py
   python -m mlops.retrain_pipeline
   ```
 
-### 5. Run Evaluation Benchmarks
+### 5. Run Evaluation Benchmarks & Live Verification
+- **Conversational Agent Test Suite:**
+  ```powershell
+  python -m unittest tests/test_conversational_agent.py
+  ```
 - **Forecaster vs Naive Baseline benchmark:**
   ```powershell
   python -m evaluation.evaluate_forecaster
@@ -119,6 +126,14 @@ python load_member2_data.py
 - **50-Question Agent Benchmark:**
   ```powershell
   python -m evaluation.evaluate_agent
+  ```
+- **Automated CI/CD Test Suite:**
+  ```powershell
+  python -m unittest evaluation.test_benchmarks
+  ```
+- **Live Assistant Multi-Turn Demonstration:**
+  ```powershell
+  python run_assistant_demo.py
   ```
 
 ### 6. Launch the Interactive Web Application

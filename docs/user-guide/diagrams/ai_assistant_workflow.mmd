@@ -1,0 +1,47 @@
+sequenceDiagram
+    autonumber
+    actor User as Sustainability / Logistics User
+    participant Streamlit as Streamlit UI (Screen 4)
+    participant Agent as CarbonAgent (agent/agent.py)
+    participant Context as ContextManager (agent/context_manager.py)
+    participant Intent as IntentRecognizer (agent/intent_recognizer.py)
+    participant Tools as Analytical Tools (agent/agent_tools.py)
+    participant RootCause as RootCauseAnalyzer (agent/root_cause_analyzer.py)
+    participant DB as Database Layer (src/db.py)
+    participant RespGen as ResponseGenerator (agent/response_generator.py)
+
+    User->>Streamlit: Types Question (e.g., "Which mode emits most?")
+    Streamlit->>Agent: execute_query(user_text, session_id)
+    
+    Agent->>Intent: classify_intent(user_text, context)
+    Intent-->>Agent: Returns IntentType.TRANSPORT
+    
+    Agent->>Context: get_context(session_id)
+    Context-->>Agent: Current State (active_mode=None, active_supplier=None)
+    
+    Agent->>Tools: execute_tool("generate_report", parameters)
+    Tools->>DB: Query CARBON.EMISSION_RESULTS by Mode
+    DB-->>Tools: Aggregated Records (Air: 80.5%, Road: 13.8%, Rail: 3.5%, Sea: 2.2%)
+    Tools-->>Agent: Structured Tool Payload
+    
+    Agent->>Context: update_context(active_mode="Air", active_topic="modal_hotspots")
+    
+    Agent->>RespGen: synthesize_response(tool_payload, data_class="Verified Measured Data")
+    RespGen-->>Agent: Formatted Markdown with Tables & Follow-up Prompts
+    Agent->>DB: Log Interaction to CARBON.CHAT_LOGS
+    Agent-->>Streamlit: Return Final Response & Provenance
+    Streamlit-->>User: Displays Formatted Answer + Follow-up Suggestions
+
+    Note over User,Streamlit: Follow-up Turn with Pronoun Resolution
+    User->>Streamlit: Types "Why?"
+    Streamlit->>Agent: execute_query("Why?", session_id)
+    Agent->>Intent: classify_intent("Why?", context)
+    Intent-->>Agent: Returns IntentType.FOLLOW_UP (Root-Cause Inquiry)
+    Agent->>Context: get_context(session_id)
+    Context-->>Agent: Resolves target: active_mode="Air"
+    Agent->>RootCause: analyze_air_root_cause()
+    RootCause-->>Agent: Decomposed Drivers (Disproportionate factor 0.6, payload, long distance)
+    Agent->>RespGen: synthesize_root_cause_response()
+    RespGen-->>Agent: Structured Root-Cause Answer
+    Agent-->>Streamlit: Return Root-Cause Breakdown
+    Streamlit-->>User: Displays Root-Cause Analysis for Air Freight

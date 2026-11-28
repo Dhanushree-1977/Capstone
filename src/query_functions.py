@@ -14,6 +14,7 @@ def get_shipments_with_emissions(
     transport_mode: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    shipment_id: Optional[str] = None,
     limit: int = 500,
 ) -> pd.DataFrame:
     """Fetch shipments joined with supplier and emission results."""
@@ -42,6 +43,9 @@ def get_shipments_with_emissions(
         WHERE 1=1
     """
     params = []
+    if shipment_id:
+        sql += " AND UPPER(S.SHIPMENT_ID) = UPPER(?)"
+        params.append(shipment_id.strip())
     if supplier_id:
         sql += " AND S.SUPPLIER_ID = ?"
         params.append(supplier_id)
@@ -234,3 +238,26 @@ def get_chat_logs(limit: int = 50) -> pd.DataFrame:
         LIMIT {limit}
     """
     return db.query(sql)
+
+
+def get_top_routes(limit: int = 5) -> List[Dict[str, Any]]:
+    """Aggregates emissions, distance, and payload across top logistics delivery routes."""
+    sql = f"""
+        SELECT
+            S.ORIGIN,
+            S.DESTINATION,
+            S.TRANSPORT_MODE,
+            COUNT(*) AS SHIPMENT_COUNT,
+            ROUND(SUM(R.TOTAL_EMISSIONS_KG), 2) AS TOTAL_EMISSIONS_KG,
+            ROUND(AVG(S.DISTANCE_KM), 2) AS AVG_DISTANCE_KM,
+            ROUND(AVG(S.WEIGHT_TONNES), 2) AS AVG_WEIGHT_TONNES
+        FROM CARBON.SHIPMENTS S
+        JOIN CARBON.EMISSION_RESULTS R ON S.SHIPMENT_ID = R.SHIPMENT_ID
+        WHERE S.ORIGIN IS NOT NULL AND S.DESTINATION IS NOT NULL
+        GROUP BY S.ORIGIN, S.DESTINATION, S.TRANSPORT_MODE
+        ORDER BY TOTAL_EMISSIONS_KG DESC
+        LIMIT {limit}
+    """
+    df = db.query(sql)
+    return df.to_dict(orient="records") if not df.empty else []
+

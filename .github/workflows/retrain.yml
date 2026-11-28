@@ -40,4 +40,5 @@ jobs:
 
       - name: Run Agent and Forecasting Evaluation Tests
         run: |
+          python -m pytest tests/
           python -m pytest evaluation/

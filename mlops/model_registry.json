@@ -64,8 +64,47 @@
       "model_rmse": 41210.74,
       "model_mape_pct": 207.17,
       "improvement_pct": 40.0,
+      "status": "ARCHIVED"
+    },
+    {
+      "model_name": "Carbon-Forecaster-Champion-Ensemble-Blend",
+      "champion_name": "Champion Ensemble Blend",
+      "version": "v20261119-204734",
+      "artifact_path": "F:\\capstone\\Capstone\\mlops\\models\\forecaster_v20261119-204734.joblib",
+      "registered_at": "2026-11-19T20:47:34.931623",
+      "baseline_mae": 48941.67,
+      "model_mae": 28444.47,
+      "model_rmse": 40442.81,
+      "model_mape_pct": 210.93,
+      "improvement_pct": 41.9,
+      "status": "ARCHIVED"
+    },
+    {
+      "model_name": "Carbon-Forecaster-Champion-Ensemble-Blend",
+      "champion_name": "Champion Ensemble Blend",
+      "version": "v20261120-104112",
+      "artifact_path": "F:\\capstone\\Capstone\\mlops\\models\\forecaster_v20261120-104112.joblib",
+      "registered_at": "2026-11-20T10:41:12.851534",
+      "baseline_mae": 37083.62,
+      "model_mae": 23315.13,
+      "model_rmse": 30659.57,
+      "model_mape_pct": 355287.7,
+      "improvement_pct": 37.1,
+      "status": "ARCHIVED"
+    },
+    {
+      "model_name": "Carbon-Forecaster-Champion-Ensemble-Blend",
+      "champion_name": "Champion Ensemble Blend",
+      "version": "v20261122-161941",
+      "artifact_path": "E:\\capstone\\Capstone\\mlops\\models\\forecaster_v20261122-161941.joblib",
+      "registered_at": "2026-11-22T16:19:41.967519",
+      "baseline_mae": 37083.62,
+      "model_mae": 26815.45,
+      "model_rmse": 33397.98,
+      "model_mape_pct": 468373.16,
+      "improvement_pct": 27.7,
       "status": "PRODUCTION"
     }
   ],
-  "current_production_version": "v20261117-233923"
+  "current_production_version": "v20261122-161941"
 }

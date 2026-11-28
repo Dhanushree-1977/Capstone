@@ -153,6 +153,45 @@ class DatabaseClient:
                 RESPONSE_MS INTEGER,
                 FEEDBACK INTEGER
             );
+
+            CREATE TABLE IF NOT EXISTS ALERTS (
+                ALERT_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                ALERT_TYPE TEXT NOT NULL,
+                SEVERITY TEXT NOT NULL,
+                TITLE TEXT NOT NULL,
+                DESCRIPTION TEXT NOT NULL,
+                SUGGESTED_ACTION TEXT,
+                RELATED_ENTITY_TYPE TEXT,
+                RELATED_ENTITY_ID TEXT,
+                STATUS TEXT DEFAULT 'UNREAD',
+                CREATED_AT TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS GOALS (
+                GOAL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+                GOAL_NAME TEXT NOT NULL,
+                TARGET_TYPE TEXT NOT NULL,
+                TARGET_VALUE REAL NOT NULL,
+                BASELINE_VALUE REAL NOT NULL,
+                CURRENT_VALUE REAL NOT NULL,
+                START_DATE TEXT NOT NULL,
+                TARGET_DATE TEXT NOT NULL,
+                STATUS TEXT DEFAULT 'ON_TRACK',
+                NOTES TEXT,
+                CREATED_AT TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS RECOMMENDATIONS_STATE (
+                REC_ID TEXT PRIMARY KEY,
+                CATEGORY TEXT NOT NULL,
+                TITLE TEXT NOT NULL,
+                IMPACT_KG REAL NOT NULL,
+                COST_IMPACT_INR REAL NOT NULL,
+                FEASIBILITY TEXT NOT NULL,
+                STATUS TEXT DEFAULT 'Pending',
+                STRATEGY_RATIONALE TEXT,
+                UPDATED_AT TEXT
+            );
         """)
         conn.commit()
 
@@ -223,6 +262,46 @@ class DatabaseClient:
                     VALUES (?, ?, ?, ?, ?, ?)
                 """, results)
                 conn.commit()
+
+        # Seed initial GOALS if empty
+        cursor.execute("SELECT COUNT(*) FROM GOALS")
+        if cursor.fetchone()[0] == 0:
+            cursor.executescript("""
+                INSERT INTO GOALS (GOAL_NAME, TARGET_TYPE, TARGET_VALUE, BASELINE_VALUE, CURRENT_VALUE, START_DATE, TARGET_DATE, STATUS, NOTES, CREATED_AT)
+                VALUES
+                ('2026 Scope 3 Carbon Reduction', 'REDUCTION_PCT', 20.0, 2513.0, 18.2, '2026-01-01', '2026-12-31', 'ON_TRACK', 'Corporate goal to reduce supply-chain transport emissions by 20% vs 2025 baseline.', '2026-01-01T00:00:00'),
+                ('Air Freight Decarbonization Cap', 'EMISSION_CAP_KG', 1200000.0, 2023000.0, 1350000.0, '2026-01-01', '2026-10-31', 'AT_RISK', 'Cap maximum annual air freight footprint under 1,200 tonnes CO2e.', '2026-01-01T00:00:00'),
+                ('Electrified Rail Shift Target', 'MODE_SHIFT_PCT', 15.0, 3.5, 9.4, '2026-01-01', '2026-12-31', 'ON_TRACK', 'Shift low-urgency surface routes from diesel road to electrified rail corridors.', '2026-01-01T00:00:00');
+            """)
+            conn.commit()
+
+        # Seed initial ALERTS if empty
+        cursor.execute("SELECT COUNT(*) FROM ALERTS")
+        if cursor.fetchone()[0] == 0:
+            cursor.executescript("""
+                INSERT INTO ALERTS (ALERT_TYPE, SEVERITY, TITLE, DESCRIPTION, SUGGESTED_ACTION, RELATED_ENTITY_TYPE, RELATED_ENTITY_ID, STATUS, CREATED_AT)
+                VALUES
+                ('ANOMALY', 'Critical', 'Extreme Air Payload Anomaly: SHP0077', 'Shipment SHP0077 generated 58,382 kg CO2e via Air freight (3.8x corridor benchmark).', 'Evaluate immediate modal switch to scheduled road/rail corridor.', 'SHIPMENT', 'SHP0077', 'UNREAD', '2026-11-19T10:30:00'),
+                ('SUPPLIER_DETERIORATION', 'High', 'Emission Intensity Spike: Nile Industrial Supply', 'Nile Industrial Supply (SUP006) accounts for 34.2% of total emissions with 82% air modal share.', 'Audit procurement order cadence and mandate rail SLA for non-perishable lots.', 'SUPPLIER', 'SUP006', 'UNREAD', '2026-11-19T11:15:00'),
+                ('DATA_QUALITY', 'Medium', '67 Incomplete Shipment Records Detected', 'Missing distance and weight values require ML corridor imputation before reporting.', 'Review and approve automated Random Forest gap-filling pipeline.', 'SYSTEM', 'DATA_QUALITY', 'UNREAD', '2026-11-19T12:00:00'),
+                ('BUDGET_WARNING', 'Low', 'Q4 Holiday Air Surcharge Advisory', 'Upcoming Q4 seasonal shipping rush projected to increase air freight footprint by +22%.', 'Pre-book domestic surface freight or consolidate into FCL shipments.', 'FORECAST', 'Q4_SURGE', 'READ', '2026-11-19T09:00:00');
+            """)
+            conn.commit()
+
+        # Seed initial RECOMMENDATIONS_STATE if empty
+        cursor.execute("SELECT COUNT(*) FROM RECOMMENDATIONS_STATE")
+        if cursor.fetchone()[0] == 0:
+            cursor.executescript("""
+                INSERT INTO RECOMMENDATIONS_STATE (REC_ID, CATEGORY, TITLE, IMPACT_KG, COST_IMPACT_INR, FEASIBILITY, STATUS, STRATEGY_RATIONALE, UPDATED_AT)
+                VALUES
+                ('REC001', 'Transportation', 'Shift Top 10 Long-Haul Air Shipments to Rail Corridors', 542000.0, -38500000.0, 'High', 'Pending', 'Rail produces 0.025 kg CO2e/t-km (95.8% lower than Air) with substantial freight cost savings.', '2026-11-19T12:00:00'),
+                ('REC002', 'Supplier Selection', 'Nearshore Dye Sourcing from Shanghai to Mumbai Domestic', 24800.0, -1200000.0, 'High', 'In Progress', 'Domestic road/rail nearshoring eliminates 3,400 km transit and cuts lead time from 18 to 4 days.', '2026-11-19T12:00:00'),
+                ('REC003', 'Logistics', 'Consolidate Mumbai-Bengaluru Less-Than-Truckload (LTL) Parcels', 85000.0, -4200000.0, 'High', 'Pending', 'Aggregating partial loads into scheduled Full Truckload (FTL) eliminates empty miles and duplicate journeys.', '2026-11-19T12:00:00'),
+                ('REC004', 'Energy Efficiency', 'Contract Euro VI / Electric Heavy Commercial Vehicles for Road Fleet', 120000.0, 650000.0, 'Medium', 'Pending', 'Incentivize road carrier partners to deploy low-emission vehicles on top metro routes.', '2026-11-19T12:00:00'),
+                ('REC005', 'Packaging', 'Optimize Packaging Volumetric Weight & Container Fill Rate (>85%)', 64000.0, -2100000.0, 'High', 'Completed', 'Right-sizing shipping cartons reduces cubic meters per payload and maximizes payload capacity.', '2026-11-19T12:00:00'),
+                ('REC006', 'Supply Chain Operations', 'Implement Order Smoothing to Eliminate Emergency Q4 Air Surges', 180000.0, -14500000.0, 'Medium', 'Pending', 'Stagger component restocking into Q3 to avoid expedited air freight expediting fees and emissions.', '2026-11-19T12:00:00');
+            """)
+            conn.commit()
 
         conn.close()
 

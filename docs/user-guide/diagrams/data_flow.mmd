@@ -1,0 +1,44 @@
+flowchart LR
+    subgraph Data_Ingestion ["Data Ingestion & Master Records"]
+        ERP["Raw Logistics ERP Data\n(Distance, Weight, Fuel, Mode)"]
+        SuppMaster["Supplier Master Data\n(Country, Region, ESG Rating)"]
+        GLEC_Factors["Official GLEC Factors\n(kg CO2e / tonne-km)"]
+    end
+
+    subgraph Data_Cleansing ["Data Cleansing & Preprocessing"]
+        MissingCheck{"Missing Payload or Distance?"}
+        RF_Imputer["Spatial Random Forest Imputer\n(ml/estimator.py: Geodesic Coordinates)"]
+        CleanedData[("Cleaned Shipments Table\nCARBON.SHIPMENTS")]
+    end
+
+    subgraph Emission_Calculation ["Emissions Processing Engine"]
+        FactorCalc["GLEC Factor Multiplier\nDistance x Weight x Factor"]
+        AuditCheck["Variance Audit vs Truth Baseline\nCARBON.SHIPMENTS_TRUTH"]
+        EmissionResults[("Emission Results Store\nCARBON.EMISSION_RESULTS")]
+    end
+
+    subgraph Intelligence_Layer ["Intelligence & Analytics Engines"]
+        AggHotspots["Hotspot Aggregator (src/query_functions.py)"]
+        AnomalyEngine["Statistical Z-Score Anomaly Engine (ml/anomaly_detector.py)"]
+        ForecastingEngine["Time-Series Champion Forecaster (ml/forecaster.py)"]
+        TOPSISEngine["Multi-Objective Trade-Off Optimizer (src/recommendations.py)"]
+    end
+
+    subgraph Presentation_Views ["Executive Dashboard Visualizations"]
+        DashboardKPIs["Home Dashboard KPIs & Visual Hotspots"]
+        ShipmentTable["Shipment Filter Matrix & Audit Trail"]
+        ForecastPlots["Forward Projections with 90% Confidence Bands"]
+        Scatter3D["Interactive 3D TOPSIS Pareto Frontier"]
+    end
+
+    ERP & SuppMaster --> MissingCheck
+    MissingCheck -- Yes --> RF_Imputer --> CleanedData
+    MissingCheck -- No --> CleanedData
+    GLEC_Factors --> FactorCalc
+    CleanedData --> FactorCalc --> AuditCheck --> EmissionResults
+
+    EmissionResults --> AggHotspots & AnomalyEngine & ForecastingEngine & TOPSISEngine
+    AggHotspots --> DashboardKPIs
+    AnomalyEngine --> ShipmentTable
+    ForecastingEngine --> ForecastPlots
+    TOPSISEngine --> Scatter3D

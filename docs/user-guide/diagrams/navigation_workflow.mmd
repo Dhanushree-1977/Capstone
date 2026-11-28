@@ -1,0 +1,38 @@
+flowchart TD
+    Start([User Opens CarbonIQ URL: localhost:8501]) --> AuthCheck{Is User Authenticated?}
+
+    AuthCheck -- No --> S7["Screen 7: Keylight Access Gateway\n(Passkey / Password / SSO OAuth)"]
+    S7 --> LoginAction[User Submits Credentials / Biometrics]
+    LoginAction --> ValidateCreds{Valid Auth?}
+    ValidateCreds -- No --> S7Error[Display Auth Error Message] --> S7
+    ValidateCreds -- Yes --> SetSession[Set Session State: authenticated=True, user_role]
+    SetSession --> S1
+
+    AuthCheck -- Yes --> RoleGate[Evaluate Active RBAC Persona:\nLogistics Planner / ESG Director / Supply Auditor]
+    RoleGate --> S1["Screen 1: Home Dashboard\n(Scope 3 KPIs, Modal Footprint, Hotspot Corridors)"]
+
+    S1 --> NavChoice{User Selects Sidebar Navigation}
+
+    NavChoice -->|Shipment Management| S2["Screen 2: Shipment Management\n(Shipment Audit, Filter Matrix, Anomaly Flags)"]
+    S2 --> S2_Sub1[Explore AI Anomaly Center]
+    S2 --> S2_Sub2[Launch What-If Simulator]
+
+    NavChoice -->|ML Predictions| S3["Screen 3: ML Predictions & Forecasts\n(Hierarchical Multi-Period Projections & Model Leaderboard)"]
+    S3 --> S3_Horizon[Adjust Forecast Horizon 1-6 Months]
+    S3 --> S3_Retrain[Inspect MLOps Drift & Trigger Retraining]
+
+    NavChoice -->|AI Assistant| S4["Screen 4: Conversational AI Assistant\n(Multi-Turn Natural Language, Root-Cause 'Why?', Follow-ups)"]
+    S4 --> S4_Chat[Submit Inquiry via Chat Box]
+    S4 --> S4_Evidence[Inspect Grounded SQL Evidence Panel & Provenance]
+
+    NavChoice -->|Alternative Recommendations| S5["Screen 5: Alternative Recommendations\n(3D Multi-Objective Trade-Off Space, Modal Shifts, Sourcing)"]
+    S5 --> S5_Weights[Adjust TOPSIS Optimization Weights]
+    S5 --> S5_Actions[Review Prioritized Decarbonization Register]
+    S5 --> S5_Goals[Track Science-Based Carbon Goals & Caps]
+
+    NavChoice -->|Chat History & Audit| S6["Screen 6: Chat History, Audit Trail & ESG Reports\n(Regulatory Compliance, Latency Logs, Exportable Summaries)"]
+    S6 --> S6_Filter[Filter Inquiries by User / Date / Intent]
+    S6 --> S6_Rating[Submit Thumbs-Up / Thumbs-Down Quality Feedback]
+    S6 --> S6_Export[Generate GLEC / CSRD Executive PDF Report]
+
+    NavChoice -->|Sign Out| Logout[Session Terminated: authenticated=False] --> S7

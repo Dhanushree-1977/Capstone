@@ -1,20 +1,29 @@
 """
-MLOps Data-Quality and Feature Drift Monitoring
+MLOps Data-Quality and Statistical Feature Drift Monitoring
 Member 2 Task - Drift Detection and Pipeline Health Monitoring
 
 Monitors:
   1. Data-quality validation pass rate (null checks, range validation, mode checks)
   2. Missingness rate drift (detects sudden spikes in missing fields)
-  3. Feature distribution drift (distance, weight, mode distribution shifts)
-  4. Decision trigger for automated retraining
+  3. Continuous Feature Statistical Drift (Two-sample Kolmogorov-Smirnov test on Distance and Weight)
+  4. Categorical Feature Drift (Chi-Square test on Transport Mode distribution)
+  5. Decision trigger for automated retraining
 """
 
 import json
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Tuple
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+# Ensure project root is in sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from src.db import db
 
 # Baseline expectations from initial dataset design
@@ -24,6 +33,12 @@ BASELINE_EXPECTATIONS = {
     "avg_weight_tonnes": 12.5,
     "max_missing_rate": 0.15,
     "allowed_modes": ["Road", "Rail", "Sea", "Air"],
+    "expected_mode_proportions": {
+        "Road": 0.35,
+        "Air": 0.25,
+        "Rail": 0.20,
+        "Sea": 0.20,
+    },
 }
 
 
@@ -71,19 +86,53 @@ def run_data_quality_check() -> Dict[str, Any]:
     }
 
 
+def calculate_psi(expected: np.ndarray, actual: np.ndarray, num_buckets: int = 10) -> float:
+    """
+    Computes Population Stability Index (PSI) between reference baseline and production windows.
+    PSI < 0.10: Stable / No drift
+    0.10 <= PSI < 0.25: Moderate drift
+    PSI >= 0.25: Significant drift requiring model recalibration
+    """
+    if len(expected) == 0 or len(actual) == 0:
+        return 0.0
+
+    percentiles = np.linspace(0, 100, num_buckets + 1)
+    bins = np.percentile(expected, percentiles)
+    bins[0] = -np.inf
+    bins[-1] = np.inf
+
+    exp_counts, _ = np.histogram(expected, bins=bins)
+    act_counts, _ = np.histogram(actual, bins=bins)
+
+    exp_pct = (exp_counts + 1e-4) / (len(expected) + 1e-4 * num_buckets)
+    act_pct = (act_counts + 1e-4) / (len(actual) + 1e-4 * num_buckets)
+
+    psi_val = np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct))
+    return float(round(psi_val, 4))
+
+
 def run_drift_check() -> Dict[str, Any]:
     """
-    Tests whether recent shipment attributes have statistically drifted
-    from baseline expectations.
+    Performs rigorous statistical drift testing:
+      1. Two-sample Kolmogorov-Smirnov test (ks_2samp) on continuous DISTANCE_KM & WEIGHT_TONNES
+      2. Population Stability Index (PSI) on continuous DISTANCE_KM & WEIGHT_TONNES
+      3. Chi-Square goodness-of-fit (chisquare) on categorical TRANSPORT_MODE distribution
+      4. Metric summary and automated retraining triggers
     """
     sql = """
-        SELECT DISTANCE_KM, WEIGHT_TONNES, TRANSPORT_MODE
+        SELECT SHIPMENT_ID, SHIPMENT_DATE, DISTANCE_KM, WEIGHT_TONNES, TRANSPORT_MODE
         FROM CARBON.SHIPMENTS
         WHERE DISTANCE_KM IS NOT NULL AND WEIGHT_TONNES IS NOT NULL
+        ORDER BY SHIPMENT_DATE ASC
     """
     df = db.query(sql)
-    if df.empty:
-        return {"status": "INSUFFICIENT_DATA", "retrain_recommended": False}
+    if df.empty or len(df) < 10:
+        return {"status": "INSUFFICIENT_DATA", "retrain_recommended": False, "metrics": {}}
+
+    # Split chronologically into Reference Baseline (earlier 70%) and Production Window (recent 30%)
+    split_idx = int(len(df) * 0.70)
+    df_ref = df.iloc[:split_idx]
+    df_prod = df.iloc[split_idx:]
 
     current_mean_dist = float(df["DISTANCE_KM"].mean())
     current_mean_weight = float(df["WEIGHT_TONNES"].mean())
@@ -91,20 +140,84 @@ def run_drift_check() -> Dict[str, Any]:
     dist_drift_pct = abs(current_mean_dist - BASELINE_EXPECTATIONS["avg_distance_km"]) / BASELINE_EXPECTATIONS["avg_distance_km"] * 100
     weight_drift_pct = abs(current_mean_weight - BASELINE_EXPECTATIONS["avg_weight_tonnes"]) / BASELINE_EXPECTATIONS["avg_weight_tonnes"] * 100
 
-    # Transport mode distribution
+    # 1. Kolmogorov-Smirnov Test & PSI on Distance (continuous)
+    ks_dist_res = stats.ks_2samp(df_ref["DISTANCE_KM"], df_prod["DISTANCE_KM"])
+    ks_dist_stat = round(float(ks_dist_res.statistic), 4)
+    ks_dist_p = round(float(ks_dist_res.pvalue), 4)
+    ks_dist_drift = ks_dist_p < 0.05
+    psi_dist = calculate_psi(df_ref["DISTANCE_KM"].values, df_prod["DISTANCE_KM"].values)
+
+    # 2. Kolmogorov-Smirnov Test & PSI on Weight (continuous)
+    ks_wt_res = stats.ks_2samp(df_ref["WEIGHT_TONNES"], df_prod["WEIGHT_TONNES"])
+    ks_wt_stat = round(float(ks_wt_res.statistic), 4)
+    ks_wt_p = round(float(ks_wt_res.pvalue), 4)
+    ks_wt_drift = ks_wt_p < 0.05
+    psi_wt = calculate_psi(df_ref["WEIGHT_TONNES"].values, df_prod["WEIGHT_TONNES"].values)
+
+    # 3. Chi-Square Test on Transport Mode (categorical)
+    modes = BASELINE_EXPECTATIONS["allowed_modes"]
+    obs_counts = df_prod["TRANSPORT_MODE"].value_counts()
+    n_prod = len(df_prod)
+    f_obs = [obs_counts.get(m, 0) for m in modes]
+    f_exp = [BASELINE_EXPECTATIONS["expected_mode_proportions"][m] * n_prod for m in modes]
+
+    # Add small epsilon to avoid divide by zero if empty
+    f_exp = [max(1.0, val) for val in f_exp]
+    f_obs = [max(0.1, float(val)) for val in f_obs]
+    chi2_res = stats.chisquare(f_obs=f_obs, f_exp=f_exp)
+    chi2_stat = round(float(chi2_res.statistic), 4)
+    chi2_p = round(float(chi2_res.pvalue), 4)
+    chi2_drift = chi2_p < 0.05
+
+    statistical_drift_detected = ks_dist_drift or ks_wt_drift or chi2_drift or psi_dist >= 0.25 or psi_wt >= 0.25
+
+    # Mode proportions
     mode_counts = df["TRANSPORT_MODE"].value_counts(normalize=True).to_dict()
     air_share_pct = round(mode_counts.get("Air", 0.0) * 100, 2)
 
-    # Flag drift if distribution deviates by more than 20%
-    drift_detected = dist_drift_pct > 25.0 or weight_drift_pct > 25.0 or air_share_pct > 35.0
-
     dq_result = run_data_quality_check()
+    drift_detected = statistical_drift_detected or dist_drift_pct > 25.0 or weight_drift_pct > 25.0 or air_share_pct > 35.0
     retrain_recommended = drift_detected or dq_result["missing_rate_pct"] > 20.0
 
     return {
         "timestamp": datetime.now().isoformat(),
         "drift_detected": drift_detected,
         "retrain_recommended": retrain_recommended,
+        "statistical_tests": {
+            "ks_distance": {
+                "test": "Two-Sample Kolmogorov-Smirnov",
+                "statistic": ks_dist_stat,
+                "p_value": ks_dist_p,
+                "drift_flag": ks_dist_drift,
+                "interpretation": "Distribution significantly shifted" if ks_dist_drift else "Stable",
+            },
+            "psi_distance": {
+                "test": "Population Stability Index (PSI)",
+                "psi_value": psi_dist,
+                "drift_flag": psi_dist >= 0.25,
+                "interpretation": "Significant Drift" if psi_dist >= 0.25 else ("Moderate Drift" if psi_dist >= 0.10 else "Stable"),
+            },
+            "ks_weight": {
+                "test": "Two-Sample Kolmogorov-Smirnov",
+                "statistic": ks_wt_stat,
+                "p_value": ks_wt_p,
+                "drift_flag": ks_wt_drift,
+                "interpretation": "Distribution significantly shifted" if ks_wt_drift else "Stable",
+            },
+            "psi_weight": {
+                "test": "Population Stability Index (PSI)",
+                "psi_value": psi_wt,
+                "drift_flag": psi_wt >= 0.25,
+                "interpretation": "Significant Drift" if psi_wt >= 0.25 else ("Moderate Drift" if psi_wt >= 0.10 else "Stable"),
+            },
+            "chi2_transport_mode": {
+                "test": "Chi-Square Goodness-of-Fit",
+                "statistic": chi2_stat,
+                "p_value": chi2_p,
+                "drift_flag": chi2_drift,
+                "interpretation": "Mode proportions shifted" if chi2_drift else "Stable",
+            },
+        },
         "metrics": {
             "current_mean_distance_km": round(current_mean_dist, 1),
             "baseline_mean_distance_km": BASELINE_EXPECTATIONS["avg_distance_km"],

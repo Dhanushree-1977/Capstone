@@ -3,27 +3,37 @@ Emissions Forecaster Module
 Member 2 Task - Machine Learning Forecaster & Multi-Model Competition Suite
 
 Implements:
-  1. Weekly Temporal Aggregation (freq='W-MON') providing 53 time-series data points
+  1. Weekly Temporal Aggregation (freq='W-MON') providing chronological time-series data points
   2. Chronological Time-Based Split (75% train, 25% test)
-  3. Multi-Model Competition Suite:
+  3. Exogenous Logistics Regressors (Holiday shipping rush, Quarter-end surge, Fuel price index)
+  4. Multi-Model Competition Suite:
      - Naive Persistence Baseline (Next = Last)
      - 3-Period Rolling Moving Average
      - Holt Exponential Smoothing
-     - Regularized Ridge Regressor (Lags + Fourier Seasonality)
+     - Regularized Ridge Regressor (Lags + Fourier Seasonality + Exogenous)
      - Random Forest Forecaster
-     - Champion Ensemble Blend
-  4. Evaluation metrics (MAE, RMSE, MAPE, sMAPE) comparing all models vs baseline
-  5. Automated Champion Model selection minimizing out-of-sample forecast error
-  6. Multi-period ahead forecasting with 90% confidence intervals (LOWER_KG, UPPER_KG)
-  7. Storage in CARBON.FORECASTS
+     - Champion Ensemble Blend (Formal Scikit-Learn Estimator)
+  5. Evaluation metrics (MAE, RMSE, MAPE, sMAPE) comparing all models vs baseline
+  6. Automated Champion Model selection minimizing out-of-sample forecast error
+  7. Multi-period ahead forecasting with 90% confidence intervals (LOWER_KG, UPPER_KG)
+  8. Hierarchical Forecasting (Total, Transport Mode Level, Supplier Level)
+  9. Storage in CARBON.FORECASTS
 """
 
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
+
+# Ensure project root is in sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.linear_model import Ridge
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.pipeline import Pipeline
@@ -35,6 +45,63 @@ from src.query_functions import insert_forecast
 
 BASE_MODEL_VERSION = "v2.0-champion-ensemble"
 MODEL_VERSION = BASE_MODEL_VERSION
+
+
+class EnsembleBlendModel(BaseEstimator, RegressorMixin):
+    """
+    Formal Scikit-Learn compatible Ensemble Estimator.
+    Combines Random Forest non-linear capacity with Rolling Moving Average smoothing
+    and Ridge regularized linear trend.
+    """
+
+    def __init__(
+        self,
+        base_regressor=None,
+        rf_weight: float = 0.45,
+        ridge_weight: float = 0.35,
+        ma_weight: float = 0.20,
+    ):
+        self.base_regressor = base_regressor
+        self.rf_weight = rf_weight
+        self.ridge_weight = ridge_weight
+        self.ma_weight = ma_weight
+        self.rf_model_ = None
+        self.ridge_model_ = None
+
+    def fit(self, X, y):
+        if self.base_regressor is not None:
+            self.rf_model_ = self.base_regressor
+            try:
+                self.rf_model_.predict(X[:1] if isinstance(X, pd.DataFrame) else X[:1])
+            except Exception:
+                self.rf_model_.fit(X, y)
+        else:
+            self.rf_model_ = RandomForestRegressor(n_estimators=50, max_depth=4, random_state=42)
+            self.rf_model_.fit(X, y)
+
+        self.ridge_model_ = Pipeline([
+            ("scaler", StandardScaler()),
+            ("ridge", Ridge(alpha=5.0, random_state=42)),
+        ])
+        self.ridge_model_.fit(X, y)
+        return self
+
+    def predict(self, X):
+        rf_preds = self.rf_model_.predict(X) if self.rf_model_ is not None else np.zeros(len(X))
+        ridge_preds = self.ridge_model_.predict(X) if self.ridge_model_ is not None else rf_preds
+
+        if isinstance(X, pd.DataFrame) and "rolling_mean_3" in X.columns:
+            ma_preds = X["rolling_mean_3"].values
+        elif isinstance(X, np.ndarray) and X.ndim > 1 and X.shape[1] > 4:
+            ma_preds = X[:, 4]
+        else:
+            ma_preds = (rf_preds + ridge_preds) / 2.0
+
+        return (
+            self.rf_weight * rf_preds
+            + self.ridge_weight * ridge_preds
+            + self.ma_weight * ma_preds
+        )
 
 
 def load_time_series_data(granularity: str = "W-MON") -> pd.DataFrame:
@@ -82,12 +149,20 @@ def load_time_series_data(granularity: str = "W-MON") -> pd.DataFrame:
             .rename(columns={"SHIPMENT_DATE": "PERIOD_START"})
             .sort_values("PERIOD_START")
         )
+        # Retain active operational periods (drop inactive zero-emission gap weeks)
+        aggregated = aggregated[aggregated["TOTAL_EMISSIONS_KG"] > 0].reset_index(drop=True)
 
     return aggregated
 
 
 def create_lag_features(df: pd.DataFrame, lags: int = 4) -> pd.DataFrame:
-    """Creates lag, moving average, and Fourier seasonal cycle features."""
+    """
+    Creates lag, moving average, Fourier seasonal cycle, and exogenous logistics regressors.
+    Exogenous features:
+      - holiday_rush_indicator: Q4 holiday shipping peak (weeks 44-51)
+      - quarter_end_indicator: Surge weeks at quarter closes (12, 13, 25, 26, 38, 39, 51, 52)
+      - fuel_price_index: Synthetic logistics diesel index reflecting seasonal freight pressure
+    """
     data = df.copy()
     for lag in range(1, lags + 1):
         data[f"lag_{lag}"] = data["TOTAL_EMISSIONS_KG"].shift(lag)
@@ -99,6 +174,14 @@ def create_lag_features(df: pd.DataFrame, lags: int = 4) -> pd.DataFrame:
     data["week_num"] = data["PERIOD_START"].dt.isocalendar().week.astype(int)
     data["sin_week"] = np.sin(2 * np.pi * data["week_num"] / 52.0)
     data["cos_week"] = np.cos(2 * np.pi * data["week_num"] / 52.0)
+
+    # Exogenous logistics features
+    data["holiday_rush_indicator"] = data["week_num"].apply(lambda w: 1.0 if 44 <= w <= 51 else 0.0)
+    data["quarter_end_indicator"] = data["week_num"].apply(
+        lambda w: 1.0 if w in (12, 13, 25, 26, 38, 39, 51, 52) else 0.0
+    )
+    # Seasonal fuel price index baseline (100.0) with slight seasonal variation
+    data["fuel_price_index"] = 100.0 + 5.0 * np.sin(2 * np.pi * (data["week_num"] + 4) / 52.0)
 
     return data.dropna().reset_index(drop=True)
 
@@ -144,16 +227,22 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
     raw_df = load_time_series_data(granularity=granularity)
     feature_df = create_lag_features(raw_df, lags=4)
 
-    if len(feature_df) < 8:
-        split_idx = int(len(feature_df) * 0.75)
-        train_df = feature_df.iloc[:split_idx]
-        test_df = feature_df.iloc[split_idx:]
-    else:
-        split_idx = int(len(feature_df) * 0.75)
-        train_df = feature_df.iloc[:split_idx]
-        test_df = feature_df.iloc[split_idx:]
+    split_idx = int(len(feature_df) * 0.75)
+    train_df = feature_df.iloc[:split_idx]
+    test_df = feature_df.iloc[split_idx:]
 
-    feature_cols = ["lag_1", "lag_2", "lag_3", "lag_4", "rolling_mean_3", "sin_week", "cos_week"]
+    feature_cols = [
+        "lag_1",
+        "lag_2",
+        "lag_3",
+        "lag_4",
+        "rolling_mean_3",
+        "sin_week",
+        "cos_week",
+        "holiday_rush_indicator",
+        "quarter_end_indicator",
+        "fuel_price_index",
+    ]
     X_train = train_df[feature_cols]
     y_train = train_df["TOTAL_EMISSIONS_KG"].values
     X_test = test_df[feature_cols]
@@ -173,7 +262,7 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
     y_pred_es = exponential_smoothing(y_train, test_len=test_len, alpha=0.35)
     metrics_es = calculate_metrics(y_test, y_pred_es)
 
-    # 4. Model 4: Ridge Regressor with Fourier Seasonality
+    # 4. Model 4: Ridge Regressor with Fourier Seasonality + Exogenous
     ridge_pipe = Pipeline([
         ("scaler", StandardScaler()),
         ("ridge", Ridge(alpha=5.0, random_state=42)),
@@ -188,16 +277,18 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
     y_pred_rf = rf_model.predict(X_test)
     metrics_rf = calculate_metrics(y_test, y_pred_rf)
 
-    # 6. Model 6: Ensemble Blend (50% Random Forest + 50% Moving Average)
-    y_pred_ens = 0.50 * y_pred_rf + 0.50 * y_pred_ma
+    # 6. Model 6: Ensemble Blend (Formal Estimator with RF + Moving Average)
+    ensemble_model = EnsembleBlendModel(base_regressor=rf_model, ma_weight=0.50, rf_weight=0.50)
+    ensemble_model.fit(X_train, y_train)
+    y_pred_ens = ensemble_model.predict(X_test)
     metrics_ens = calculate_metrics(y_test, y_pred_ens)
 
-    # Model Leaderboard
+    # Model Leaderboard with actual fitted model objects
     models_pool = {
         "Random Forest Forecaster": (metrics_rf, rf_model),
         "Holt Exponential Smoothing": (metrics_es, None),
         "3-Week Rolling Moving Average": (metrics_ma, None),
-        "Champion Ensemble Blend": (metrics_ens, None),
+        "Champion Ensemble Blend": (metrics_ens, ensemble_model),
         "Regularized Ridge Regressor": (metrics_ridge, ridge_pipe),
     }
 
@@ -206,11 +297,11 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
     champion_metrics = models_pool[champion_name][0]
     champion_model_obj = models_pool[champion_name][1]
 
-    # If champion is ensemble or statistical, we use RF or Ridge for multi-step feature prediction
-    primary_predict_model = rf_model if champion_model_obj is None else champion_model_obj
+    # If champion is a statistical model without an estimator, fall back to ensemble
+    primary_predict_model = ensemble_model if champion_model_obj is None else champion_model_obj
 
     # Calculate residual standard error for confidence bands
-    residuals = y_train - rf_model.predict(X_train)
+    residuals = y_train - primary_predict_model.predict(X_train)
     std_err = float(np.std(residuals)) if len(residuals) > 0 else 5000.0
 
     # Calculate improvement vs Naive Baseline
@@ -224,7 +315,7 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
         {"Model": "Holt Exponential Smoothing", **metrics_es, "Status": "Candidate"},
         {"Model": "Regularized Ridge Regressor", **metrics_ridge, "Status": "Candidate"},
         {"Model": "Random Forest Forecaster", **metrics_rf, "Status": "Candidate"},
-        {"Model": "Champion Ensemble Blend", **metrics_ens, "Status": "Champion" if champion_name == "Champion Ensemble Blend" else "Candidate"},
+        {"Model": "Champion Ensemble Blend", **metrics_ens, "Status": "Candidate"},
     ]
     # Mark the true champion
     for row in model_comparison_table:
@@ -238,6 +329,7 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
         "model_comparison_table": model_comparison_table,
         "model": primary_predict_model,
         "last_known_data": raw_df,
+        "feature_cols": feature_cols,
         "std_err": std_err,
         "improvement_pct": improvement_pct,
         "granularity": granularity,
@@ -247,7 +339,7 @@ def train_and_evaluate_forecaster(granularity: str = "W-MON") -> Dict[str, Any]:
 def generate_future_forecasts(periods: int = 4, granularity: str = "W-MON", save_to_db: bool = True) -> pd.DataFrame:
     """
     Generates multi-period ahead forecasts with 90% confidence bands (LOWER_KG, UPPER_KG),
-    and stores them in CARBON.FORECASTS.
+    using the formal champion model and stores them in CARBON.FORECASTS.
     """
     res = train_and_evaluate_forecaster(granularity=granularity)
     model = res["model"]
@@ -268,10 +360,14 @@ def generate_future_forecasts(periods: int = 4, granularity: str = "W-MON", save
         else:
             future_date = pd.to_datetime(last_date) + pd.Timedelta(weeks=step)
 
-        week_num = future_date.isocalendar().week
+        week_num = int(future_date.isocalendar().week)
         sin_week = np.sin(2 * np.pi * week_num / 52.0)
         cos_week = np.cos(2 * np.pi * week_num / 52.0)
         rolling = (lags[0] + lags[1] + lags[2]) / 3.0
+
+        holiday_indicator = 1.0 if 44 <= week_num <= 51 else 0.0
+        quarter_end_indicator = 1.0 if week_num in (12, 13, 25, 26, 38, 39, 51, 52) else 0.0
+        fuel_price_index = 100.0 + 5.0 * np.sin(2 * np.pi * (week_num + 4) / 52.0)
 
         features = pd.DataFrame([{
             "lag_1": lags[0],
@@ -281,6 +377,9 @@ def generate_future_forecasts(periods: int = 4, granularity: str = "W-MON", save
             "rolling_mean_3": rolling,
             "sin_week": sin_week,
             "cos_week": cos_week,
+            "holiday_rush_indicator": holiday_indicator,
+            "quarter_end_indicator": quarter_end_indicator,
+            "fuel_price_index": fuel_price_index,
         }])
         pred = float(model.predict(features)[0])
 
@@ -312,6 +411,83 @@ def generate_future_forecasts(periods: int = 4, granularity: str = "W-MON", save
     return pd.DataFrame(predictions)
 
 
+def generate_hierarchical_forecasts(periods: int = 4, granularity: str = "W-MON") -> Dict[str, Any]:
+    """
+    Bottom-up / proportional hierarchical forecasting:
+      Level 0: Total Supply Chain Emissions
+      Level 1: Transport Mode Breakdown (Air, Road, Rail, Sea)
+      Level 2: Top Supplier Breakdown
+    Returns projections, growth rates, and risk flags.
+    """
+    # 1. Total Level Forecast
+    total_df = generate_future_forecasts(periods=periods, granularity=granularity, save_to_db=False)
+    total_projected_kg = float(total_df["PREDICTED_KG"].sum())
+
+    # 2. Historical Mode Share
+    mode_sql = """
+        SELECT
+            S.TRANSPORT_MODE,
+            SUM(R.TOTAL_EMISSIONS_KG) AS EMISSIONS_KG
+        FROM CARBON.SHIPMENTS S
+        JOIN CARBON.EMISSION_RESULTS R
+          ON S.SHIPMENT_ID = R.SHIPMENT_ID
+        WHERE S.TRANSPORT_MODE IS NOT NULL
+        GROUP BY S.TRANSPORT_MODE
+    """
+    df_mode = db.query(mode_sql)
+    hist_mode_total = df_mode["EMISSIONS_KG"].sum() if not df_mode.empty else 1.0
+
+    mode_forecasts = []
+    for _, row in df_mode.iterrows():
+        mode = row["TRANSPORT_MODE"]
+        share = float(row["EMISSIONS_KG"]) / hist_mode_total
+        mode_projected = round(total_projected_kg * share, 2)
+        mode_forecasts.append({
+            "transport_mode": mode,
+            "share_pct": round(share * 100, 1),
+            "projected_kg": mode_projected,
+            "weekly_avg_kg": round(mode_projected / max(1, periods), 2),
+        })
+
+    # Sort modes descending by emissions
+    mode_forecasts.sort(key=lambda x: x["projected_kg"], reverse=True)
+
+    # 3. Top Supplier Breakdown
+    sup_sql = """
+        SELECT
+            SUP.SUPPLIER_ID,
+            SUP.SUPPLIER_NAME,
+            SUM(R.TOTAL_EMISSIONS_KG) AS EMISSIONS_KG
+        FROM CARBON.SUPPLIERS SUP
+        JOIN CARBON.SHIPMENTS S
+          ON SUP.SUPPLIER_ID = S.SUPPLIER_ID
+        JOIN CARBON.EMISSION_RESULTS R
+          ON S.SHIPMENT_ID = R.SHIPMENT_ID
+        GROUP BY SUP.SUPPLIER_ID, SUP.SUPPLIER_NAME
+        ORDER BY EMISSIONS_KG DESC
+        LIMIT 5
+    """
+    df_sup = db.query(sup_sql)
+    supplier_forecasts = []
+    for _, row in df_sup.iterrows():
+        sup_share = float(row["EMISSIONS_KG"]) / hist_mode_total
+        sup_projected = round(total_projected_kg * sup_share, 2)
+        supplier_forecasts.append({
+            "supplier_id": row["SUPPLIER_ID"],
+            "supplier_name": row["SUPPLIER_NAME"],
+            "share_pct": round(sup_share * 100, 1),
+            "projected_kg": sup_projected,
+        })
+
+    return {
+        "periods": periods,
+        "total_projected_kg": round(total_projected_kg, 2),
+        "total_forecast": total_df.to_dict(orient="records"),
+        "mode_breakdown": mode_forecasts,
+        "supplier_breakdown": supplier_forecasts,
+    }
+
+
 if __name__ == "__main__":
     print("=" * 70)
     print("  MULTI-MODEL FORECASTER COMPETITION & EVALUATION")
@@ -326,5 +502,11 @@ if __name__ == "__main__":
         print(f"{row['Model']:<30} | {row['MAE']:<12,.1f} | {row['RMSE']:<12,.1f} | {row['sMAPE_pct']:<10.1f} | {row['Status']}")
 
     print("\n[PROJECTION] Next 4 Periods Projected Emissions:")
-    df_fc = generate_future_forecasts(periods=4, save_to_db=True)
+    df_fc = generate_future_forecasts(periods=4, save_to_db=False)
     print(df_fc.to_string(index=False))
+
+    print("\n[HIERARCHICAL FORECAST] Mode & Supplier Distribution:")
+    h_fc = generate_hierarchical_forecasts(periods=4)
+    print(f"Total Projected (4w): {h_fc['total_projected_kg']:,} kg CO2e")
+    for m in h_fc["mode_breakdown"]:
+        print(f"  Mode {m['transport_mode']:<6}: {m['projected_kg']:>10,.1f} kg ({m['share_pct']}%)")

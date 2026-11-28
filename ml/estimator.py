@@ -148,6 +148,14 @@ class EmissionEstimator:
             return float(self.supplier_weight_map[str(supplier_id)])
         return self.default_weight
 
+    def impute_missing_distance(self, origin: Optional[str], dest: Optional[str], mode: Optional[str]) -> float:
+        """Alias for get_corridor_distance."""
+        return self.get_corridor_distance(origin, dest, mode)
+
+    def impute_missing_weight(self, supplier_id: Optional[str]) -> float:
+        """Alias for get_supplier_weight."""
+        return self.get_supplier_weight(supplier_id)
+
     def _prepare_features(self, df: pd.DataFrame, is_training: bool = False):
         data = df.copy()
 

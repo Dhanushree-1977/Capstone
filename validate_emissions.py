@@ -1,23 +1,8 @@
-
 import os
-from dotenv import load_dotenv
-from hdbcli import dbapi
-
-load_dotenv()
-
-conn = dbapi.connect(
-    address=os.getenv("HANA_HOST"),
-    port=int(os.getenv("HANA_PORT", "443")),
-    user=os.getenv("HANA_USER"),
-    password=os.getenv("HANA_PASSWORD"),
-    encrypt=True,
-    sslValidateCertificate=True,
-)
+from src.db import db
 
 try:
-    cursor = conn.cursor()
-
-    cursor.execute("""
+    df1 = db.query("""
         SELECT
             COUNT(*) AS RESULT_COUNT,
             COUNT(DISTINCT SHIPMENT_ID) AS UNIQUE_SHIPMENTS,
@@ -27,26 +12,24 @@ try:
         FROM CARBON.EMISSION_RESULTS
     """)
 
-    result = cursor.fetchone()
+    result = df1.iloc[0]
 
     print("EMISSION VALIDATION")
     print("-------------------")
-    print("Total results:", result[0])
-    print("Unique shipments:", result[1])
-    print("Minimum emissions (kg CO2e):", result[2])
-    print("Maximum emissions (kg CO2e):", result[3])
-    print("Total emissions (kg CO2e):", result[4])
+    print("Total results:", result['RESULT_COUNT'])
+    print("Unique shipments:", result['UNIQUE_SHIPMENTS'])
+    print("Minimum emissions (kg CO2e):", result['MIN_EMISSIONS'])
+    print("Maximum emissions (kg CO2e):", result['MAX_EMISSIONS'])
+    print("Total emissions (kg CO2e):", result['TOTAL_EMISSIONS'])
 
-    cursor.execute("""
-        SELECT COUNT(*)
+    df2 = db.query("""
+        SELECT COUNT(*) AS ORPHAN_COUNT
         FROM CARBON.EMISSION_RESULTS R
         LEFT JOIN CARBON.SHIPMENTS S
           ON R.SHIPMENT_ID = S.SHIPMENT_ID
         WHERE S.SHIPMENT_ID IS NULL
     """)
 
-    print("Results without matching shipments:", cursor.fetchone()[0])
-
-    cursor.close()
-finally:
-    conn.close()
+    print("Results without matching shipments:", df2.iloc[0]['ORPHAN_COUNT'])
+except Exception as e:
+    print(f"Validation Error: {e}")
