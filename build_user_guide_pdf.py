@@ -261,7 +261,7 @@ def build_pdf():
 
     meta_text = """
     <b>Document Classification:</b> Academic Capstone Project & Enterprise Technical Reference<br/>
-    <b>Platform Version:</b> 2.4.0 (Champion Ensemble & Glassmorphism)<br/>
+    <b>Platform Version:</b> 2.4.0 (Champion Ensemble & 3D Glassmorphism)<br/>
     <b>Primary Persistence Tier:</b> SAP HANA Cloud (Primary: TLS Port 443) with SQLite High-Availability Fallback<br/>
     <b>Standard Conformance:</b> GHG Protocol Scope 3 Category 4, GLEC Framework v2.0, ISO 14083 / EN 16258<br/>
     <b>Active Production Host:</b> <code>http://localhost:8501</code> (Streamlit Enterprise Cockpit)<br/>
@@ -297,7 +297,7 @@ def build_pdf():
 
     arch_rows = [
         [Paragraph("Tier / Module", styles["TableHeader"]), Paragraph("Source Code Component", styles["TableHeader"]), Paragraph("Architectural Responsibility", styles["TableHeader"])],
-        [Paragraph("<b>Presentation</b>", styles["TableCell"]), Paragraph("<code>app/streamlit_app.py</code>", styles["TableCell"]), Paragraph("12 interactive glassmorphism screens, Plotly WebGL trade-off scatter space, chat stream.", styles["TableCell"])],
+        [Paragraph("<b>Presentation</b>", styles["TableCell"]), Paragraph("<code>app/streamlit_app.py</code>", styles["TableCell"]), Paragraph("12 interactive glassmorphism screens, 3D Plotly WebGL trade-off scatter space, chat stream.", styles["TableCell"])],
         [Paragraph("<b>Agent Core</b>", styles["TableCell"]), Paragraph("<code>agent/agent.py</code>, <code>context_manager.py</code>", styles["TableCell"]), Paragraph("Multi-turn context tracking, intent recognition, pronoun resolution, and deterministic SQL tool routing.", styles["TableCell"])],
         [Paragraph("<b>Analytical ML</b>", styles["TableCell"]), Paragraph("<code>ml/forecaster.py</code>, <code>estimator.py</code>", styles["TableCell"]), Paragraph("6-model forecaster tournament (37.1% MAE gain over Naive) and spatial Random Forest gap imputer.", styles["TableCell"])],
         [Paragraph("<b>Optimization</b>", styles["TableCell"]), Paragraph("<code>src/recommendations.py</code>", styles["TableCell"]), Paragraph("TOPSIS multi-criteria optimization balancing CO2 reduction, freight cost, and lead-time delays.", styles["TableCell"])],
@@ -416,18 +416,18 @@ def build_pdf():
          "1. Open AI Assistant.\n2. Click preset card: 'Which transportation mode contributes the most emissions?'.\n3. Inspect provenance badge and structured answer.\n4. Click suggested follow-up chip 'Why?' for root-cause analysis.\n5. Expand Grounded Evidence Panel to audit SQL queries and tool latency.",
          "agent/agent.py: CarbonAgent. agent/context_manager.py: ContextManager. agent/root_cause_analyzer.py. Commits all logs to CARBON.CHAT_LOGS."),
 
-        ("Screen 5: Alternative Recommendations & Trade-Off Space",
+        ("Screen 5: Alternative Recommendations & 3D Trade-Off Space",
          "screen_05_recommendations.png",
          "Alternative Recommendations (nav_choice == 'Alternative Recommendations')",
          "Multi-objective decision support balancing carbon reduction (tonnes CO2e) against freight cost impact (INR) and transit lead-time delays (days).",
          "Procurement Directors, Network Optimization Engineers, Supply Chain Heads.",
          [
              ("3 Core Functional Tabs", "Modal Shifts & TOPSIS Pareto, Carbon Budget Simulator, Sourcing & Nearshoring."),
-             ("Trade-Off Scatter Space", "Plotly WebGL visualization mapping CO2 saved vs cost delta vs lead-time delay."),
+             ("3D Trade-Off Scatter Space", "Plotly WebGL 3D visualization mapping CO2 saved vs cost delta vs lead-time delay."),
              ("TOPSIS Weight Sliders", "Adjust optimization priorities across carbon, financial budget, and delivery schedule."),
              ("Pareto Corridor Rankings", "Prioritized candidate shipments eligible for immediate road or rail shift."),
          ],
-         "1. Select Alternative Recommendations.\n2. Under Tab 1, explore the rotating Scatter Space.\n3. Adjust TOPSIS weight sliders (e.g. increase CO2 weight).\n4. Review recommended shift: SHP0077 Mumbai -> London saves 50.8 t CO2 and INR 3.91M.\n5. Open Tab 2 to simulate enterprise carbon budget caps.",
+         "1. Select Alternative Recommendations.\n2. Under Tab 1, explore the rotating 3D Scatter Space.\n3. Adjust TOPSIS weight sliders (e.g. increase CO2 weight).\n4. Review recommended shift: SHP0077 Mumbai -> London saves 50.8 t CO2 and INR 3.91M.\n5. Open Tab 2 to simulate enterprise carbon budget caps.",
          "src/recommendations.py: compute_modal_tradeoffs(). src/recommendations_manager.py: get_recommendations_summary_metrics(). Table: CARBON.ALTERNATIVES."),
 
         ("Screen 6: Chat History, Audit Trail & ESG Reporting",

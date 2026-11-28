@@ -91,25 +91,8 @@ class CarbonAgent:
         tool_name = intent_result.target_tool
         tool_kwargs = intent_result.tool_kwargs
 
-        # 1b. Check if Gemini Native Tool Calling is active (when API key is provided)
-        gemini_result = None
-        if (
-            llm_client.is_available()
-            and not intent_result.is_pure_greeting
-            and intent_result.intent != IntentType.OUT_OF_SCOPE
-        ):
-            gemini_result = llm_client.call_tool_with_gemini(
-                user_question=question,
-                conversation_history=session.get_chat_history(),
-                tools_map=self.tools,
-            )
-
         # 2. Tool Execution
-        if gemini_result:
-            tool_name = gemini_result["tool_name"]
-            tool_kwargs = gemini_result["tool_kwargs"]
-            tool_result = gemini_result["tool_result"]
-        elif tool_name in self.tools:
+        if tool_name in self.tools:
             tool_fn = self.tools[tool_name]
             try:
                 tool_result = tool_fn(**tool_kwargs)

@@ -86,38 +86,12 @@ def run_data_quality_check() -> Dict[str, Any]:
     }
 
 
-def calculate_psi(expected: np.ndarray, actual: np.ndarray, num_buckets: int = 10) -> float:
-    """
-    Computes Population Stability Index (PSI) between reference baseline and production windows.
-    PSI < 0.10: Stable / No drift
-    0.10 <= PSI < 0.25: Moderate drift
-    PSI >= 0.25: Significant drift requiring model recalibration
-    """
-    if len(expected) == 0 or len(actual) == 0:
-        return 0.0
-
-    percentiles = np.linspace(0, 100, num_buckets + 1)
-    bins = np.percentile(expected, percentiles)
-    bins[0] = -np.inf
-    bins[-1] = np.inf
-
-    exp_counts, _ = np.histogram(expected, bins=bins)
-    act_counts, _ = np.histogram(actual, bins=bins)
-
-    exp_pct = (exp_counts + 1e-4) / (len(expected) + 1e-4 * num_buckets)
-    act_pct = (act_counts + 1e-4) / (len(actual) + 1e-4 * num_buckets)
-
-    psi_val = np.sum((act_pct - exp_pct) * np.log(act_pct / exp_pct))
-    return float(round(psi_val, 4))
-
-
 def run_drift_check() -> Dict[str, Any]:
     """
     Performs rigorous statistical drift testing:
       1. Two-sample Kolmogorov-Smirnov test (ks_2samp) on continuous DISTANCE_KM & WEIGHT_TONNES
-      2. Population Stability Index (PSI) on continuous DISTANCE_KM & WEIGHT_TONNES
-      3. Chi-Square goodness-of-fit (chisquare) on categorical TRANSPORT_MODE distribution
-      4. Metric summary and automated retraining triggers
+      2. Chi-Square goodness-of-fit (chisquare) on categorical TRANSPORT_MODE distribution
+      3. Metric summary and automated retraining triggers
     """
     sql = """
         SELECT SHIPMENT_ID, SHIPMENT_DATE, DISTANCE_KM, WEIGHT_TONNES, TRANSPORT_MODE
@@ -140,19 +114,17 @@ def run_drift_check() -> Dict[str, Any]:
     dist_drift_pct = abs(current_mean_dist - BASELINE_EXPECTATIONS["avg_distance_km"]) / BASELINE_EXPECTATIONS["avg_distance_km"] * 100
     weight_drift_pct = abs(current_mean_weight - BASELINE_EXPECTATIONS["avg_weight_tonnes"]) / BASELINE_EXPECTATIONS["avg_weight_tonnes"] * 100
 
-    # 1. Kolmogorov-Smirnov Test & PSI on Distance (continuous)
+    # 1. Kolmogorov-Smirnov Test on Distance (continuous)
     ks_dist_res = stats.ks_2samp(df_ref["DISTANCE_KM"], df_prod["DISTANCE_KM"])
     ks_dist_stat = round(float(ks_dist_res.statistic), 4)
     ks_dist_p = round(float(ks_dist_res.pvalue), 4)
     ks_dist_drift = ks_dist_p < 0.05
-    psi_dist = calculate_psi(df_ref["DISTANCE_KM"].values, df_prod["DISTANCE_KM"].values)
 
-    # 2. Kolmogorov-Smirnov Test & PSI on Weight (continuous)
+    # 2. Kolmogorov-Smirnov Test on Weight (continuous)
     ks_wt_res = stats.ks_2samp(df_ref["WEIGHT_TONNES"], df_prod["WEIGHT_TONNES"])
     ks_wt_stat = round(float(ks_wt_res.statistic), 4)
     ks_wt_p = round(float(ks_wt_res.pvalue), 4)
     ks_wt_drift = ks_wt_p < 0.05
-    psi_wt = calculate_psi(df_ref["WEIGHT_TONNES"].values, df_prod["WEIGHT_TONNES"].values)
 
     # 3. Chi-Square Test on Transport Mode (categorical)
     modes = BASELINE_EXPECTATIONS["allowed_modes"]
@@ -169,7 +141,7 @@ def run_drift_check() -> Dict[str, Any]:
     chi2_p = round(float(chi2_res.pvalue), 4)
     chi2_drift = chi2_p < 0.05
 
-    statistical_drift_detected = ks_dist_drift or ks_wt_drift or chi2_drift or psi_dist >= 0.25 or psi_wt >= 0.25
+    statistical_drift_detected = ks_dist_drift or ks_wt_drift or chi2_drift
 
     # Mode proportions
     mode_counts = df["TRANSPORT_MODE"].value_counts(normalize=True).to_dict()
@@ -191,24 +163,12 @@ def run_drift_check() -> Dict[str, Any]:
                 "drift_flag": ks_dist_drift,
                 "interpretation": "Distribution significantly shifted" if ks_dist_drift else "Stable",
             },
-            "psi_distance": {
-                "test": "Population Stability Index (PSI)",
-                "psi_value": psi_dist,
-                "drift_flag": psi_dist >= 0.25,
-                "interpretation": "Significant Drift" if psi_dist >= 0.25 else ("Moderate Drift" if psi_dist >= 0.10 else "Stable"),
-            },
             "ks_weight": {
                 "test": "Two-Sample Kolmogorov-Smirnov",
                 "statistic": ks_wt_stat,
                 "p_value": ks_wt_p,
                 "drift_flag": ks_wt_drift,
                 "interpretation": "Distribution significantly shifted" if ks_wt_drift else "Stable",
-            },
-            "psi_weight": {
-                "test": "Population Stability Index (PSI)",
-                "psi_value": psi_wt,
-                "drift_flag": psi_wt >= 0.25,
-                "interpretation": "Significant Drift" if psi_wt >= 0.25 else ("Moderate Drift" if psi_wt >= 0.10 else "Stable"),
             },
             "chi2_transport_mode": {
                 "test": "Chi-Square Goodness-of-Fit",

@@ -54,54 +54,22 @@ class EnsembleBlendModel(BaseEstimator, RegressorMixin):
     and Ridge regularized linear trend.
     """
 
-    def __init__(
-        self,
-        base_regressor=None,
-        rf_weight: float = 0.45,
-        ridge_weight: float = 0.35,
-        ma_weight: float = 0.20,
-    ):
-        self.base_regressor = base_regressor
-        self.rf_weight = rf_weight
-        self.ridge_weight = ridge_weight
+    def __init__(self, base_regressor=None, ma_weight: float = 0.50, rf_weight: float = 0.50):
+        self.base_regressor = base_regressor or RandomForestRegressor(n_estimators=50, max_depth=4, random_state=42)
         self.ma_weight = ma_weight
-        self.rf_model_ = None
-        self.ridge_model_ = None
+        self.rf_weight = rf_weight
 
     def fit(self, X, y):
-        if self.base_regressor is not None:
-            self.rf_model_ = self.base_regressor
-            try:
-                self.rf_model_.predict(X[:1] if isinstance(X, pd.DataFrame) else X[:1])
-            except Exception:
-                self.rf_model_.fit(X, y)
-        else:
-            self.rf_model_ = RandomForestRegressor(n_estimators=50, max_depth=4, random_state=42)
-            self.rf_model_.fit(X, y)
-
-        self.ridge_model_ = Pipeline([
-            ("scaler", StandardScaler()),
-            ("ridge", Ridge(alpha=5.0, random_state=42)),
-        ])
-        self.ridge_model_.fit(X, y)
+        self.base_regressor.fit(X, y)
         return self
 
     def predict(self, X):
-        rf_preds = self.rf_model_.predict(X) if self.rf_model_ is not None else np.zeros(len(X))
-        ridge_preds = self.ridge_model_.predict(X) if self.ridge_model_ is not None else rf_preds
-
+        rf_preds = self.base_regressor.predict(X)
         if isinstance(X, pd.DataFrame) and "rolling_mean_3" in X.columns:
             ma_preds = X["rolling_mean_3"].values
-        elif isinstance(X, np.ndarray) and X.ndim > 1 and X.shape[1] > 4:
-            ma_preds = X[:, 4]
         else:
-            ma_preds = (rf_preds + ridge_preds) / 2.0
-
-        return (
-            self.rf_weight * rf_preds
-            + self.ridge_weight * ridge_preds
-            + self.ma_weight * ma_preds
-        )
+            ma_preds = rf_preds
+        return self.rf_weight * rf_preds + self.ma_weight * ma_preds
 
 
 def load_time_series_data(granularity: str = "W-MON") -> pd.DataFrame:

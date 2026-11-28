@@ -78,12 +78,6 @@ from src.recommendations_manager import (
     get_recommendations_summary_metrics,
 )
 from src.esg_report_generator import esg_report_generator
-from src.canopy_impact import (
-    render_canopy_planetary_impact_globe,
-    export_canopy_impact_csv,
-    CANOPY_HORIZON_DATA,
-    calibrate_enterprise_impact,
-)
 from mlops.data_quality import data_quality_engine
 from agent.root_cause_analyzer import root_cause_analyzer
 
@@ -286,7 +280,7 @@ st.markdown(
         box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
 
-    /* Temporal Dimension Pill & Badges */
+    /* 4D Temporal Dimension Pill & Badges */
     .pill-4d {
         display: inline-flex;
         align-items: center;
@@ -622,17 +616,11 @@ def safe_json_data(data):
     return data
 
 
-def render_geospatial_flow_map(
-    df_shipments: pd.DataFrame,
-    projection: str = "orthographic",
-    selected_mode: str = "All",
-    is_4d_mode: bool = False,
-    height: int = 820,
-):
+def render_geospatial_flow_map(df_shipments: pd.DataFrame, projection: str = "orthographic", selected_mode: str = "All"):
     """
-    Renders an interactive 3D/4D dark-mode global supply chain route flow map
-    connecting origin and destination cities with mode-colored corridors and dynamic flow vectors.
-    Supports 4D Temporal Flow Globe, 3D rotating orthographic globe, and 2D natural earth projections.
+    Renders an interactive 4D/3D dark-mode global supply chain route flow map
+    connecting origin and destination cities with mode-colored corridors.
+    Supports true 3D rotating orthographic globe and 2D natural earth projections.
     """
     fig = go.Figure()
     mode_colors = {
@@ -646,8 +634,6 @@ def render_geospatial_flow_map(
         return None
 
     df_filtered = df_shipments if selected_mode == "All" else df_shipments[df_shipments["TRANSPORT_MODE"] == selected_mode]
-    if df_filtered.empty:
-        df_filtered = df_shipments
 
     route_summary = (
         df_filtered.groupby(["ORIGIN", "DESTINATION", "TRANSPORT_MODE"])
@@ -659,7 +645,7 @@ def render_geospatial_flow_map(
     )
 
     cities_to_plot = set()
-    transit_points = []
+    shown_legend_modes = set()
 
     for _, row in route_summary.iterrows():
         orig = str(row["ORIGIN"])
@@ -690,48 +676,21 @@ def render_geospatial_flow_map(
         color = mode_colors.get(mode, "#00ff88")
         line_width = min(6.0, max(2.0, (count / 8.0) * 3))
 
+        show_mode_legend = mode not in shown_legend_modes
+        shown_legend_modes.add(mode)
+
         fig.add_trace(
             go.Scattergeo(
                 lon=[orig_lon, dest_lon],
                 lat=[orig_lat, dest_lat],
                 mode="lines",
+                name=mode,
+                legendgroup=mode,
                 line=dict(width=line_width, color=color),
                 opacity=0.75,
                 hoverinfo="text",
                 text=f"<b>Corridor:</b> {orig} ➔ {dest}<br><b>Mode:</b> {mode}<br><b>Shipments:</b> {count}<br><b>Total Emissions:</b> {emissions:,.1f} kg CO2e",
-                showlegend=False,
-            )
-        )
-
-        if is_4d_mode:
-            mid_lat = (orig_lat + dest_lat) / 2.0
-            mid_lon = (orig_lon + dest_lon) / 2.0
-            icons = {"Air": "✈️", "Sea": "🚢", "Rail": "🚆", "Road": "🚛"}
-            ico = icons.get(mode, "📦")
-            transit_points.append({
-                "lat": mid_lat,
-                "lon": mid_lon,
-                "text": f"{ico} <b>4D Freight Flow:</b> {orig} ➔ {dest}<br><b>Transport Mode:</b> {mode}<br><b>Corridor Volume:</b> {count} shipments<br><b>Total Carbon:</b> {emissions/1000.0:,.1f} t CO2e",
-                "color": color,
-            })
-
-    if is_4d_mode and transit_points:
-        fig.add_trace(
-            go.Scattergeo(
-                lon=[tp["lon"] for tp in transit_points],
-                lat=[tp["lat"] for tp in transit_points],
-                mode="markers",
-                marker=dict(
-                    size=9,
-                    color=[tp["color"] for tp in transit_points],
-                    symbol="diamond",
-                    line=dict(width=1.5, color="#ffffff"),
-                    opacity=0.92,
-                ),
-                hoverinfo="text",
-                hovertext=[tp["text"] for tp in transit_points],
-                name="4D Dynamic Freight Flow",
-                showlegend=False,
+                showlegend=show_mode_legend,
             )
         )
 
@@ -760,10 +719,15 @@ def render_geospatial_flow_map(
 
     fig.update_layout(
         geo=dict(
+            scope="world",
             projection=dict(
                 type="orthographic" if projection == "orthographic" else "natural earth",
-                scale=1.16 if projection == "orthographic" else 1.0,
+                scale=0.95 if projection == "orthographic" else 1.0,
             ),
+            center=dict(lon=25, lat=20),
+            lataxis=dict(range=[-90, 90]),
+            lonaxis=dict(range=[-180, 180]),
+            domain=dict(x=[0.0, 1.0], y=[0.0, 1.0]),
             showland=True,
             landcolor="#071b14",
             showocean=True,
@@ -772,15 +736,24 @@ def render_geospatial_flow_map(
             coastlinecolor="rgba(0, 255, 136, 0.45)",
             showcountries=True,
             countrycolor="rgba(16, 185, 129, 0.22)",
-            showlakes=True,
-            lakecolor="#020806",
-            showframe=False,
+            showframe=True,
+            framecolor="rgba(0, 255, 136, 0.35)",
+            framewidth=1.5,
             bgcolor="rgba(0,0,0,0)",
         ),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=0, r=0, t=0, b=0),
-        height=height,
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="center",
+            x=0.5,
+            font=dict(color="#e2e8f0", size=12),
+            bgcolor="rgba(6, 20, 16, 0.55)",
+        ),
+        margin=dict(l=12, r=12, t=48, b=12),
+        height=600,
     )
     return fig
 
@@ -1448,7 +1421,7 @@ if nav_choice == "Home Dashboard":
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # Main Visualizations
+    # Main Visualizations with 3D Dark Depth
     col_chart1, col_chart2 = st.columns([1, 1])
 
     with col_chart1:
@@ -1495,8 +1468,7 @@ if nav_choice == "Home Dashboard":
             st.plotly_chart(fig_sup, use_container_width=True)
 
     # ---------------------------------------------------------
-    # ---------------------------------------------------------
-    # TIME-TRAVEL CARBON ANALYTICS
+    # 4D TIME-TRAVEL CARBON ANALYTICS (The 4th Dimension)
     # ---------------------------------------------------------
     st.markdown("---")
     st.markdown("### ⏳ Time-Travel Carbon Analytics")
@@ -1534,7 +1506,7 @@ if nav_choice == "Home Dashboard":
         SELECT
             SUBSTR(S.SHIPMENT_DATE, 1, 7) AS MONTH_YEAR,
             ROUND(SUM(R.TOTAL_EMISSIONS_KG) / 1000.0, 2) AS EMISSIONS_TONNES,
-            ROUND(AVG(R.EMISSIONS_PER_TONNE_KM * 1000.0), 1) AS AVG_INTENSITY,
+            ROUND(AVG(R.EMISSIONS_PER_TONNE_KM) * 1000.0, 1) AS AVG_INTENSITY,
             COUNT(S.SHIPMENT_ID) AS SHIPMENT_COUNT,
             ROUND(SUM(CASE WHEN S.TRANSPORT_MODE IN ('Rail', 'Sea') THEN 1.0 ELSE 0.0 END) * 100.0 / COUNT(S.SHIPMENT_ID), 1) AS CLEAN_MODE_PCT
         FROM CARBON.SHIPMENTS S
@@ -1623,7 +1595,7 @@ if nav_choice == "Home Dashboard":
 
     st.markdown("<br>", unsafe_allow_html=True)
 
-    # Temporal Emissions Trajectory Area Spline Chart
+    # 4D Continuum Area Spline Chart
     fig_time = go.Figure()
     if not df_monthly.empty:
         fig_time.add_trace(go.Scatter(
@@ -1670,371 +1642,41 @@ if nav_choice == "Home Dashboard":
     st.plotly_chart(fig_time, use_container_width=True)
 
     # ---------------------------------------------------------
-    # INTERACTIVE EARTH: GLOBAL INTERMODAL CORRIDORS
+    # INTERACTIVE EARTH GLOBE
     # ---------------------------------------------------------
     st.markdown("---")
     st.markdown("### 🌐 Interactive Earth: Global Intermodal Corridors")
-    st.caption("Inspect international origin-destination freight corridors across time and space with temporal flow playback and orthographic Earth projections.")
+    st.caption("Inspect international origin-destination freight corridors on a rotating orthographic Earth globe.")
 
-    c_g1, c_g2, c_g3, c_g4 = st.columns([1.5, 0.9, 1.2, 1.0])
+    c_g1, c_g2 = st.columns([1.2, 1.8])
     with c_g1:
         globe_proj = st.radio(
-            "Corridor Mapping Mode:",
-            [
-                "🌿 Canopy Planetary Impact (2028 Horizon)",
-                "🌐 4D Temporal Flow Globe",
-                "🌍 Rotating Earth Globe",
-                "🗺️ Natural Earth Map",
-            ],
+            "Globe Projection:",
+            ["🌐 Interactive Rotating Globe", "🗺️ Natural Earth Map"],
             horizontal=True,
-            key="globe_proj_choice",
+            key="globe_proj_choice"
         )
     with c_g2:
-        globe_mode = st.selectbox("Transport Mode:", ["All", "Air", "Road", "Rail", "Sea"], key="globe_mode_select")
-    with c_g3:
-        screen_size_choice = st.selectbox(
-            "Map Canvas Viewport:",
-            ["⛶ Fill Screen (920px - Maximized)", "🖥️ Ultra-Cinema View (1050px)", "📊 Standard View (720px)", "📱 Compact (520px)"],
-            index=0,
-            key="map_screen_size_choice",
+        selected_legend = st.pills(
+            "Legend (Select Transport Mode):",
+            ["All", "🟠 Air", "🟢 Road", "🩵 Rail", "🔵 Sea"],
+            selection_mode="single",
+            default="All",
+            key="globe_mode_pills",
         )
-    with c_g4:
-        st.markdown(
-            """
-            <div style="font-size:0.75rem; color:#94a3b8; padding-top:14px;">
-                <b>Legend:</b> <span style="color:#f59e0b;">● Air</span> | <span style="color:#10b981;">● Road</span> | <span style="color:#06b6d4;">● Rail</span> | <span style="color:#38bdf8;">● Sea</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        mode_label_map = {
+            "🟠 Air": "Air",
+            "🟢 Road": "Road",
+            "🩵 Rail": "Rail",
+            "🔵 Sea": "Sea",
+        }
+        globe_mode = mode_label_map.get(selected_legend, "All")
 
-    map_height = 1050 if "1050px" in screen_size_choice else (920 if "920px" in screen_size_choice else (720 if "720px" in screen_size_choice else 520))
     df_all_ship = get_shipments_with_emissions(limit=500)
-
-    # ---------------------------------------------------------
-    # CANOPY PLANETARY IMPACT MODE (2028 HORIZON)
-    # ---------------------------------------------------------
-    if "Canopy" in globe_proj:
-        st.markdown(
-            """
-            <div style="background:linear-gradient(135deg, rgba(14,58,45,0.5) 0%, rgba(2,8,6,0.95) 100%); border:1px solid rgba(94,234,212,0.35); border-radius:14px; padding:12px 18px; margin-bottom:14px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                    <div>
-                        <span style="font-size:1.15rem; font-weight:800; color:#ccff00; letter-spacing:-0.3px;">🪐 Canopy Planetary Decarbonization Horizon</span>
-                        <div style="font-size:0.8rem; color:#94a3b8; margin-top:2px;">
-                            Global supply chain regenerative impact & avoided GHG emissions modeled across multi-horizon scenarios.
-                        </div>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <span style="background:rgba(204,255,0,0.12); color:#ccff00; border:1px solid rgba(204,255,0,0.4); font-size:0.75rem; font-weight:700; padding:4px 12px; border-radius:20px;">
-                            ● 2028 BENCHMARK ACTIVE
-                        </span>
-                        <span style="background:rgba(94,234,212,0.12); color:#5eead4; border:1px solid rgba(94,234,212,0.35); font-size:0.75rem; font-weight:700; padding:4px 12px; border-radius:20px;">
-                            🌍 3D ORTHOGRAPHIC BEACONS
-                        </span>
-                    </div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        # Canopy Interactive Scenario Options Bar
-        st.markdown("##### 🎛️ Canopy Scenario & Perspective Controls")
-        c_opt1, c_opt2, c_opt3, c_opt4 = st.columns([1.1, 1.4, 1.2, 1.3])
-        with c_opt1:
-            horizon_sel = st.radio(
-                "Horizon Timeline:",
-                ["Launch (2025)", "5 yrs (2028)", "10 yrs (2035)"],
-                index=1,
-                horizontal=True,
-                key="canopy_horizon_choice",
-            )
-        with c_opt2:
-            metric_sel = st.selectbox(
-                "Impact Metric Dimension:",
-                [
-                    "Tonnes of GHG emissions avoided",
-                    "Ancient Forest Canopy Preserved (Hectares)",
-                    "Circular Next-Gen Feedstock (Tonnes)",
-                    "Enterprise Scope 3 Logistics Abatement (t CO2e)",
-                ],
-                index=0,
-                key="canopy_metric_choice",
-            )
-        with c_opt3:
-            perspective_sel = st.selectbox(
-                "Globe Camera Perspective:",
-                [
-                    "Eurasia & Africa",
-                    "Americas & Atlantic",
-                    "Asia-Pacific & Oceania",
-                ],
-                index=0,
-                key="canopy_perspective_choice",
-            )
-        with c_opt4:
-            grounding_sel = st.radio(
-                "Data Grounding Scenario:",
-                [
-                    "🎯 Canopy Global Benchmark Scenario",
-                    "⚡ Live Enterprise DB Calibrated",
-                ],
-                index=0,
-                horizontal=True,
-                key="canopy_grounding_choice",
-            )
-
-        with st.expander("🛠️ Advanced Visual Overlays & Display Toggles", expanded=False):
-            t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns(5)
-            with t_col1:
-                show_cones = st.checkbox("3D Inverted Impact Cones", value=True, key="canopy_toggle_cones")
-            with t_col2:
-                show_labels = st.checkbox("Floating Regional Badges", value=True, key="canopy_toggle_labels")
-            with t_col3:
-                show_watermark = st.checkbox("Horizon Year Watermark", value=True, key="canopy_toggle_watermark")
-            with t_col4:
-                show_orbit_icons = st.checkbox("Orbital Category Ring", value=True, key="canopy_toggle_orbit")
-            with t_col5:
-                show_city_subhubs = st.checkbox("Mention All 16 Enterprise Hubs", value=True, key="canopy_toggle_subhubs")
-
-        # Canopy Top Nav Bar
-        top_bar_left, top_bar_right = st.columns([1.5, 2.0])
-        with top_bar_left:
-            st.markdown(
-                """
-                <div style="background:#020806; border-top:1px solid rgba(255,255,255,0.12); border-left:1px solid rgba(255,255,255,0.12); border-radius:16px 0 0 0; padding:12px 20px; display:flex; align-items:center; gap:16px;">
-                    <span style="font-family:'Plus Jakarta Sans',Inter,sans-serif; font-size:2.0rem; font-weight:900; letter-spacing:-1px; color:#ffffff; line-height:1;">canopy</span>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with top_bar_right:
-            st.markdown(
-                """
-                <div style="background:#020806; border-top:1px solid rgba(255,255,255,0.12); border-right:1px solid rgba(255,255,255,0.12); border-radius:0 16px 0 0; padding:12px 20px; display:flex; justify-content:flex-end; align-items:center; gap:10px;">
-                    <span style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#e2e8f0; font-size:0.8rem; font-weight:600; padding:5px 16px; border-radius:999px;">Contact</span>
-                    <span style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.22); color:#e2e8f0; font-size:0.8rem; font-weight:600; padding:5px 16px; border-radius:999px;">Menu ☰</span>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        clean_h = "5 yrs" if "5" in horizon_sel else ("Launch" if "Launch" in horizon_sel else "10 yrs")
-        data_source_mode = "live" if "Live" in grounding_sel else "benchmark"
-
-        fig_canopy, canopy_cur = render_canopy_planetary_impact_globe(
-            horizon=clean_h,
-            metric_name=metric_sel,
-            perspective=perspective_sel,
-            data_source=data_source_mode,
-            df_shipments=df_all_ship,
-            height=map_height,
-            show_cones=show_cones,
-            show_labels=show_labels,
-            show_watermark=show_watermark,
-            show_city_subhubs=show_city_subhubs,
-        )
-
-        stage_c1, stage_c2 = st.columns([2.55, 1.15])
-        with stage_c1:
-            if show_orbit_icons:
-                st.markdown(
-                    """
-                    <div style="display:flex; align-items:center; gap:10px; background:rgba(2,8,6,0.92); border-left:1px solid rgba(255,255,255,0.12); border-right:1px solid rgba(255,255,255,0.12); padding:8px 18px;">
-                        <span style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); font-size:14px;" title="Planetary Scale">🌐</span>
-                        <span style="display:inline-flex; align-items:center; gap:6px; background:#ccff00; color:#020806; font-size:0.75rem; font-weight:800; padding:4px 14px; border-radius:20px; box-shadow:0 0 14px rgba(204,255,0,0.5);">
-                            🍃 CO₂ GHG emissions avoided
-                        </span>
-                        <span style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); font-size:14px;" title="Forest & Ecosystem Conservation">🌿</span>
-                        <span style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); font-size:14px;" title="Sustainable Textiles">👕</span>
-                        <span style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:50%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); font-size:14px;" title="Industrial Packaging">🏭</span>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-            st.plotly_chart(
-                fig_canopy,
-                use_container_width=True,
-                config={
-                    "displayModeBar": True,
-                    "displaylogo": False,
-                    "scrollZoom": True,
-                    "responsive": True,
-                    "modeBarButtonsToAdd": ["hoverClosestGeo"],
-                },
-            )
-
-            st.markdown(
-                """
-                <div style="display:flex; justify-content:space-between; align-items:center; background:#020806; border:1px solid rgba(255,255,255,0.12); border-radius:0 0 16px 16px; padding:8px 16px; margin-top:-8px;">
-                    <div style="font-size:0.75rem; color:#94a3b8;">
-                        💡 <b>Canopy Navigation:</b> Click & drag to rotate the globe • Scroll to zoom • Hover cones to inspect regional decarbonization vectors
-                    </div>
-                    <div style="font-size:0.72rem; color:#ccff00; font-weight:700;">
-                        🪐 100% CANOPY VIEWPORT ACTIVE
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        with stage_c2:
-            st.markdown(
-                f"""
-                <div style="background:#020806; border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:24px 20px; min-height:480px;">
-                    <div style="font-size:0.82rem; color:#94a3b8; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px;">
-                        {metric_sel}
-                    </div>
-                    <div style="font-size:4.6rem; font-weight:900; color:#ccff00; line-height:1; letter-spacing:-2px; margin-bottom:28px; text-shadow:0 0 24px rgba(204,255,0,0.35);">
-                        {canopy_cur['total']}
-                    </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            # Render region rows with horizontal line leaders
-            for r in canopy_cur["regions"]:
-                st.markdown(
-                    f"""
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-                        <span style="font-size:0.92rem; color:#f1f5f9; font-weight:600; white-space:nowrap;">{r['name']}</span>
-                        <div style="flex-grow:1; border-bottom:1px solid rgba(255,255,255,0.22); margin:0 12px; height:1px;"></div>
-                        <span style="font-size:1.18rem; color:#ffffff; font-weight:800; white-space:nowrap;">{r['val']}</span>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-            st.markdown("</div>", unsafe_allow_html=True)
-
-            # Download & Export Actions
-            st.markdown("###### 📥 Canopy Executive Exports")
-            canopy_csv = export_canopy_impact_csv(canopy_cur)
-            st.download_button(
-                label=f"📊 Export Regional Data ({canopy_cur['year']}) (.csv)",
-                data=canopy_csv,
-                file_name=f"Canopy_Planetary_Impact_{canopy_cur['year']}.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="canopy_csv_download",
-            )
-
-            try:
-                canopy_pdf = esg_report_generator.export_pdf()
-            except Exception:
-                canopy_pdf = None
-
-            if canopy_pdf:
-                st.download_button(
-                    label="📕 Download the PDF ↓",
-                    data=canopy_pdf,
-                    file_name=f"Canopy_ESG_Executive_Brief_{canopy_cur['year']}.pdf",
-                    mime="application/pdf",
-                    use_container_width=True,
-                    key="canopy_pdf_download",
-                )
-
-    # ---------------------------------------------------------
-    # STANDARD FREIGHT CORRIDORS MODE (4D / ROTATING / 2D)
-    # ---------------------------------------------------------
-    else:
-        is_4d_active = "4D" in globe_proj
-        if is_4d_active:
-            st.markdown("##### ⏱️ 4D Temporal Dimension & Corridor Playback")
-            t_col1, t_col2 = st.columns([2.4, 1.1])
-            with t_col1:
-                epoch_4d_options = [
-                    "🌌 Full 4D Continuum (All Active Corridors)",
-                    "🕰️ 2025 Q1: Inbound Baseline Inflow",
-                    "📈 2025 Q2: Global Freight Expansion",
-                    "🌱 2025 Q3: Multi-Modal Rail & Road Shift",
-                    "⚡ 2025 Q4: Peak Year-End Air & Sea Surge",
-                    "🔮 2026 Fleet: Low-Carbon Active Corridors",
-                ]
-                selected_4d_epoch = st.select_slider(
-                    "4D Temporal Playback Slider (The 4th Dimension - Time):",
-                    options=epoch_4d_options,
-                    value=epoch_4d_options[0],
-                    key="4d_map_slider",
-                )
-            with t_col2:
-                st.markdown(
-                    f"""
-                    <div style="background:rgba(0,255,136,0.08); border:1px solid rgba(0,255,136,0.35); border-radius:10px; padding:8px 12px; margin-top:20px;">
-                        <div style="font-size:0.72rem; color:#94a3b8; text-transform:uppercase; font-weight:700;">Active 4D Slice</div>
-                        <div style="font-size:0.88rem; color:#00ff88; font-weight:800;">{selected_4d_epoch.split(':')[0]}</div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-            # Filter by 4D slice
-            if "2025 Q1" in selected_4d_epoch:
-                df_map_data = df_all_ship[(df_all_ship["SHIPMENT_DATE"] >= "2025-01-01") & (df_all_ship["SHIPMENT_DATE"] <= "2025-03-31")]
-            elif "2025 Q2" in selected_4d_epoch:
-                df_map_data = df_all_ship[(df_all_ship["SHIPMENT_DATE"] >= "2025-04-01") & (df_all_ship["SHIPMENT_DATE"] <= "2025-06-30")]
-            elif "2025 Q3" in selected_4d_epoch:
-                df_map_data = df_all_ship[(df_all_ship["SHIPMENT_DATE"] >= "2025-07-01") & (df_all_ship["SHIPMENT_DATE"] <= "2025-09-30")]
-            elif "2025 Q4" in selected_4d_epoch:
-                df_map_data = df_all_ship[(df_all_ship["SHIPMENT_DATE"] >= "2025-10-01") & (df_all_ship["SHIPMENT_DATE"] <= "2025-12-31")]
-            elif "2026 Fleet" in selected_4d_epoch:
-                df_map_data = df_all_ship[df_all_ship["SHIPMENT_DATE"] >= "2026-01-01"]
-            else:
-                df_map_data = df_all_ship
-
-            m_k1, m_k2, m_k3, m_k4 = st.columns(4)
-            active_routes_count = len(df_map_data.groupby(["ORIGIN", "DESTINATION"])) if not df_map_data.empty else 0
-            total_epoch_emissions = df_map_data["TOTAL_EMISSIONS_KG"].sum() / 1000.0 if not df_map_data.empty else 0.0
-            top_lane = "None"
-            if not df_map_data.empty:
-                lane_grp = df_map_data.groupby(["ORIGIN", "DESTINATION"])["TOTAL_EMISSIONS_KG"].sum()
-                if not lane_grp.empty:
-                    top_idx = lane_grp.idxmax()
-                    top_lane = f"{top_idx[0]} ➔ {top_idx[1]}"
-            clean_share = (df_map_data["TRANSPORT_MODE"].isin(["Rail", "Sea"]).sum() / len(df_map_data) * 100.0) if not df_map_data.empty else 0.0
-
-            m_k1.metric("Active Corridors", f"{active_routes_count} Lanes")
-            m_k2.metric("Carbon Flow Rate", f"{total_epoch_emissions:,.1f} t CO2e")
-            m_k3.metric("Highest-Carbon Lane", top_lane)
-            m_k4.metric("Clean Freight Ratio", f"{clean_share:.1f}% Rail/Sea")
-        else:
-            df_map_data = df_all_ship
-
-        proj_mode = "orthographic" if ("Globe" in globe_proj or is_4d_active) else "natural earth"
-        fig_map = render_geospatial_flow_map(
-            df_map_data,
-            projection=proj_mode,
-            selected_mode=globe_mode,
-            is_4d_mode=is_4d_active,
-            height=map_height,
-        )
-        if fig_map:
-            st.plotly_chart(
-                fig_map,
-                use_container_width=True,
-                config={
-                    "displayModeBar": True,
-                    "displaylogo": False,
-                    "scrollZoom": True,
-                    "responsive": True,
-                    "modeBarButtonsToAdd": ["hoverClosestGeo"],
-                },
-            )
-            st.markdown(
-                """
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(0,255,136,0.04); border:1px solid rgba(0,255,136,0.2); border-radius:10px; padding:6px 14px; margin-top:4px;">
-                    <div style="font-size:0.75rem; color:#94a3b8;">
-                        💡 <b>Fill Screen Navigation:</b> Click and drag to rotate the globe • Scroll mouse wheel to zoom • Double-click to reset perspective • Hover nodes to inspect carbon telemetry
-                    </div>
-                    <div style="font-size:0.72rem; color:#00ff88; font-weight:700;">
-                        ⛶ 100% CONTAINER FILL ACTIVE
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+    proj_mode = "orthographic" if "Globe" in globe_proj else "natural earth"
+    fig_map = render_geospatial_flow_map(df_all_ship, projection=proj_mode, selected_mode=globe_mode)
+    if fig_map:
+        st.plotly_chart(fig_map, use_container_width=True)
 
 
 # =============================================================
@@ -2257,141 +1899,6 @@ elif nav_choice == "Shipment Management":
                 )
                 st.success(f"Shipment {new_id} recorded successfully! Calculated/Imputed Emissions: {emissions_calc:,.1f} kg CO2e ({method}).")
                 st.rerun()
-
-    # 📤 Batch Logistics CSV Data Ingestion & ML Imputation Pipeline
-    with st.expander("📤 Batch Logistics CSV Data Ingestion & ML Imputation Pipeline"):
-        st.markdown("#### 📂 Automated Scope 3 Batch Ingestion & Validation Pipeline")
-        st.caption("Upload freight CSV logs. Our pipeline validates schema constraints, runs Random Forest corridor imputation on missing distances/payloads, and calculates Scope 3 emissions before committing to database.")
-
-        sample_csv_text = (
-            "SHIPMENT_ID,SUPPLIER_ID,ORIGIN,DESTINATION,TRANSPORT_MODE,DISTANCE_KM,WEIGHT_TONNES,SHIPMENT_DATE\n"
-            "SHP-BATCH-101,SUP001,Shanghai,Mumbai,Sea,6800.0,18.5,2026-03-01\n"
-            "SHP-BATCH-102,SUP002,Munich,Delhi,Air,,4.2,2026-03-02\n"
-            "SHP-BATCH-103,SUP003,Chennai,Bengaluru,Road,350.0,,2026-03-03\n"
-            "SHP-BATCH-104,SUP005,Tokyo,Kolkata,Air,5900.0,3.0,2026-03-04\n"
-        )
-        st.download_button(
-            "📥 Download Standard Ingestion Template (.csv)",
-            data=sample_csv_text,
-            file_name="CarbonIQ_Batch_Logistics_Template.csv",
-            mime="text/csv",
-            key="dl_batch_template_btn",
-        )
-
-        uploaded_batch_file = st.file_uploader(
-            "Upload Logistics CSV Data File",
-            type=["csv"],
-            key="batch_shipment_uploader",
-            help="Upload CSV containing shipments to ingest into CARBON.SHIPMENTS and calculate emissions.",
-        )
-
-        if uploaded_batch_file is not None:
-            try:
-                batch_df = pd.read_csv(uploaded_batch_file)
-                st.markdown(f"**Loaded {len(batch_df)} rows from uploaded file:**")
-
-                # Validation & Imputation Pipeline
-                req_cols = {"SHIPMENT_ID", "SUPPLIER_ID", "ORIGIN", "DESTINATION", "TRANSPORT_MODE"}
-                missing_cols = req_cols - set(batch_df.columns)
-                if missing_cols:
-                    st.error(f"❌ Uploaded CSV is missing required columns: {missing_cols}")
-                else:
-                    processed_rows = []
-                    total_imputed = 0
-                    valid_count = 0
-
-                    for _, row in batch_df.iterrows():
-                        sid = str(row["SHIPMENT_ID"]).strip()
-                        sup_id = str(row["SUPPLIER_ID"]).strip()
-                        orig = str(row["ORIGIN"]).strip()
-                        dest = str(row["DESTINATION"]).strip()
-                        mode = str(row["TRANSPORT_MODE"]).strip().capitalize()
-                        ship_dt = str(row.get("SHIPMENT_DATE", datetime.now().strftime("%Y-%m-%d")))
-
-                        # Mode normalization
-                        if mode not in ["Road", "Rail", "Sea", "Air"]:
-                            mode = "Road"
-
-                        dist = float(row["DISTANCE_KM"]) if pd.notna(row.get("DISTANCE_KM")) and str(row.get("DISTANCE_KM")).strip() != "" else 0.0
-                        wt = float(row["WEIGHT_TONNES"]) if pd.notna(row.get("WEIGHT_TONNES")) and str(row.get("WEIGHT_TONNES")).strip() != "" else 0.0
-
-                        was_imputed = False
-                        if dist <= 0 or wt <= 0:
-                            was_imputed = True
-                            total_imputed += 1
-                            ship_dict = {
-                                "SHIPMENT_ID": sid,
-                                "SUPPLIER_ID": sup_id,
-                                "ORIGIN": orig,
-                                "DESTINATION": dest,
-                                "TRANSPORT_MODE": mode,
-                                "DISTANCE_KM": dist if dist > 0 else None,
-                                "WEIGHT_TONNES": wt if wt > 0 else None,
-                            }
-                            if dist <= 0:
-                                dist = estimator.get_corridor_distance(orig, dest, mode)
-                            if wt <= 0:
-                                wt = estimator.get_supplier_weight(sup_id)
-
-                        f_factor = 0.10 if mode == "Road" else (0.025 if mode == "Rail" else (0.015 if mode == "Sea" else 0.60))
-                        emissions_calc = round(dist * wt * f_factor, 2)
-                        status_tag = "🤖 Corridor ML Imputed" if was_imputed else "✓ Verified Complete"
-                        valid_count += 1
-
-                        processed_rows.append({
-                            "SHIPMENT_ID": sid,
-                            "SUPPLIER_ID": sup_id,
-                            "ORIGIN": orig,
-                            "DESTINATION": dest,
-                            "TRANSPORT_MODE": mode,
-                            "DISTANCE_KM": round(dist, 1),
-                            "WEIGHT_TONNES": round(wt, 2),
-                            "CALCULATED_EMISSIONS_KG": emissions_calc,
-                            "CALCULATION_METHOD": "ML-Imputed Gap Filling" if was_imputed else "Standard Factor",
-                            "VALIDATION_STATUS": status_tag,
-                            "SHIPMENT_DATE": ship_dt,
-                        })
-
-                    df_preview = pd.DataFrame(processed_rows)
-                    st.dataframe(df_preview, use_container_width=True)
-
-                    c_pv1, c_pv2, c_pv3 = st.columns(3)
-                    c_pv1.metric("Rows Processed", f"{valid_count} Records")
-                    c_pv2.metric("ML Imputed Gaps", f"{total_imputed} Fields Imputed")
-                    total_new_emissions = df_preview["CALCULATED_EMISSIONS_KG"].sum()
-                    c_pv3.metric("Projected Ingestion Footprint", f"{total_new_emissions/1000.0:,.2f} t CO2e")
-
-                    if st.button("🚀 Commit All Verified Shipments to Database", key="commit_batch_shipments_btn"):
-                        commit_count = 0
-                        for r in processed_rows:
-                            try:
-                                db.execute(
-                                    """
-                                    INSERT OR REPLACE INTO CARBON.SHIPMENTS
-                                    (SHIPMENT_ID, SUPPLIER_ID, ORIGIN, DESTINATION, TRANSPORT_MODE, DISTANCE_KM, WEIGHT_TONNES, SHIPMENT_DATE)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                                    """,
-                                    (r["SHIPMENT_ID"], r["SUPPLIER_ID"], r["ORIGIN"], r["DESTINATION"], r["TRANSPORT_MODE"], r["DISTANCE_KM"], r["WEIGHT_TONNES"], r["SHIPMENT_DATE"]),
-                                )
-                                res_id = f"RES_{r['SHIPMENT_ID']}"
-                                per_tkm = round(r["CALCULATED_EMISSIONS_KG"] / (r["DISTANCE_KM"] * r["WEIGHT_TONNES"]), 6) if (r["DISTANCE_KM"] * r["WEIGHT_TONNES"]) > 0 else 0.0
-                                db.execute(
-                                    """
-                                    INSERT OR REPLACE INTO CARBON.EMISSION_RESULTS
-                                    (RESULT_ID, SHIPMENT_ID, TOTAL_EMISSIONS_KG, EMISSIONS_PER_TONNE_KM, CALCULATION_DATE, CALCULATION_METHOD)
-                                    VALUES (?, ?, ?, ?, ?, ?)
-                                    """,
-                                    (res_id, r["SHIPMENT_ID"], r["CALCULATED_EMISSIONS_KG"], per_tkm, datetime.now().strftime("%Y-%m-%d"), r["CALCULATION_METHOD"]),
-                                )
-                                commit_count += 1
-                            except Exception as db_err:
-                                st.warning(f"Failed to insert row {r['SHIPMENT_ID']}: {db_err}")
-
-                        st.success(f"Successfully committed {commit_count} verified shipments and emission calculations to database!")
-                        st.rerun()
-
-            except Exception as read_err:
-                st.error(f"Error parsing uploaded CSV: {read_err}")
 
 
 # =============================================================
@@ -2821,8 +2328,8 @@ elif nav_choice == "AI Assistant":
             st.toast("Chat history and conversational memory cleared.", icon="🧹")
             st.rerun()
 
-    # Holographic AI Neural Visualizer Component
-    neural_html = """
+    # 4D Holographic AI Neural Visualizer Component
+    neural_4d_html = """
     <div style="width:100%; height:140px; border-radius:16px; background:linear-gradient(135deg, rgba(3,15,12,0.92) 0%, rgba(6,26,20,0.85) 50%, rgba(2,12,9,0.96) 100%); border:1px solid rgba(0, 255, 136, 0.35); border-top:1px solid rgba(0, 255, 136, 0.65); box-shadow:0 12px 32px rgba(0,0,0,0.7), 0 0 25px rgba(0,255,136,0.15); display:flex; align-items:center; justify-content:space-between; padding:16px 24px; margin-bottom:14px; position:relative; overflow:hidden;">
       <div style="z-index:2; max-width:68%;">
         <div style="display:inline-flex; align-items:center; gap:8px; background:rgba(0,255,136,0.12); border:1px solid rgba(0,255,136,0.45); border-radius:999px; padding:3px 12px; font-size:0.72rem; font-weight:700; color:#00ff88; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">
@@ -2896,7 +2403,7 @@ elif nav_choice == "AI Assistant":
       renderNeural();
     </script>
     """
-    components.html(neural_html, height=155)
+    components.html(neural_4d_html, height=155)
 
     llm_status = llm_client.get_status()
     st.markdown(
@@ -3490,9 +2997,9 @@ elif nav_choice == "Alternative Recommendations":
             with col_v1:
                 st.markdown("#### Trade-Off Space Visualizer")
             with col_v2:
-                view_mode = st.radio("Visualization Perspective:", ["Interactive Space", "Trade-Off Curve"], horizontal=True)
+                view_mode = st.radio("Visualization Perspective:", ["Interactive Space", "2D Trade-Off Curve"], horizontal=True)
 
-            if "Interactive Space" in view_mode:
+            if view_mode == "Interactive Space":
                 fig_3d = px.scatter_3d(
                     df_recs,
                     x="lead_time_delta_days",
@@ -3519,7 +3026,7 @@ elif nav_choice == "Alternative Recommendations":
                 )
                 apply_3d_chart_theme(fig_3d, height=520)
                 st.plotly_chart(fig_3d, use_container_width=True)
-                st.caption("💡 *Tip: Click and drag to rotate angles, scroll to zoom, and right-click to pan.*")
+                st.caption("💡 *Tip: Click and drag in the interactive space to rotate angles, scroll to zoom, and right-click to pan.*")
             else:
                 fig_scatter = px.scatter(
                     df_recs,
@@ -3658,58 +3165,42 @@ elif nav_choice == "ESG Reports & Data Health":
         st.markdown("### 📥 One-Click Regulatory Audit Exports")
         st.caption("Download verified reports aligned with GHG Protocol Corporate Value Chain (Scope 3) Standard.")
 
-        ex_col1, ex_col2, ex_col3, ex_col4 = st.columns(4)
+        ex_col1, ex_col2, ex_col3 = st.columns(3)
         with ex_col1:
             excel_bytes = esg_report_generator.export_excel()
             st.download_button(
-                label="📊 Excel Workbook (.xlsx)",
+                label="📊 Download Excel Audit Workbook (.xlsx)",
                 data=excel_bytes,
                 file_name=f"CarbonIQ_ESG_Scope3_Audit_{datetime.now().strftime('%Y%m%d')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
                 key="download_excel_btn",
             )
-            st.caption("6 sheets audit workbook.")
+            st.caption("6 formatted sheets: Executive Summary, Modals, Suppliers, Anomalies, Goals, and Actions.")
 
         with ex_col2:
-            try:
-                pdf_bytes = esg_report_generator.export_pdf()
-            except Exception:
-                pdf_bytes = None
-            if pdf_bytes:
-                st.download_button(
-                    label="📕 Official ESG Audit (.pdf)",
-                    data=pdf_bytes,
-                    file_name=f"CarbonIQ_ESG_Audit_Report_{datetime.now().strftime('%Y%m%d')}.pdf",
-                    mime="application/pdf",
-                    use_container_width=True,
-                    key="download_pdf_btn",
-                )
-                st.caption("Publication-grade vector PDF.")
-
-        with ex_col3:
             html_content = esg_report_generator.export_html_report()
             st.download_button(
-                label="📄 Printable HTML (.html)",
+                label="📄 Download Printable HTML/PDF Report",
                 data=html_content,
                 file_name=f"CarbonIQ_ESG_Disclosure_{datetime.now().strftime('%Y%m%d')}.html",
                 mime="text/html",
                 use_container_width=True,
                 key="download_html_btn",
             )
-            st.caption("Executive browser layout.")
+            st.caption("Publication-ready executive layout with embedded print CSS for instant Ctrl+P PDF saving.")
 
-        with ex_col4:
+        with ex_col3:
             csv_content = esg_report_generator.export_csv()
             st.download_button(
-                label="📁 Activity Records (.csv)",
+                label="📁 Download Scope 3 Activity Records (.csv)",
                 data=csv_content,
                 file_name=f"CarbonIQ_Scope3_Cat4_Activity_{datetime.now().strftime('%Y%m%d')}.csv",
                 mime="text/csv",
                 use_container_width=True,
                 key="download_csv_btn",
             )
-            st.caption("RFC 4180 raw activity rows.")
+            st.caption("RFC 4180 raw activity rows formatted for ESG disclosure and auditor verification.")
 
         st.markdown("---")
         st.markdown("### 🚛 Transport Mode Breakdown (Scope 3 Category 4)")
