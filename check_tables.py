@@ -1,23 +1,10 @@
+"""
+Quick database verification script using unified DatabaseClient.
+"""
 
-import os
-from dotenv import load_dotenv
-from hdbcli import dbapi
+from src.db import db
 
-load_dotenv()
-
-conn = dbapi.connect(
-    address=os.getenv("HANA_HOST"),
-    port=int(os.getenv("HANA_PORT", "443")),
-    user=os.getenv("HANA_USER"),
-    password=os.getenv("HANA_PASSWORD"),
-    encrypt=True,
-    sslValidateCertificate=True,
-)
-
-try:
-    cursor = conn.cursor()
-
-    tables = [
+tables = [
     "SUPPLIERS",
     "EMISSION_FACTORS",
     "SHIPMENTS",
@@ -25,24 +12,24 @@ try:
     "EMISSION_RESULTS",
 ]
 
-    print("DATABASE VERIFICATION")
-    print("---------------------")
+print("DATABASE VERIFICATION")
+print("---------------------")
+print(f"Backend: {'SAP HANA' if db.is_hana() else 'SQLite'}")
 
-    for table in tables:
-        cursor.execute(f"SELECT COUNT(*) FROM CARBON.{table}")
-        count = cursor.fetchone()[0]
+for table in tables:
+    try:
+        df = db.query(f"SELECT COUNT(*) AS CNT FROM CARBON.{table}")
+        count = int(df.iloc[0]["CNT"])
         print(f"{table}: {count} records")
+    except Exception as e:
+        print(f"{table}: ERROR ({e})")
 
-    cursor.execute("""
-        SELECT COUNT(*)
-        FROM CARBON.SHIPMENTS
-        WHERE DISTANCE_KM IS NULL
-           OR WEIGHT_TONNES IS NULL
-           OR FUEL_LITRES IS NULL
-    """)
-    missing_count = cursor.fetchone()[0]
-    print("Shipments with at least one missing value:", missing_count)
-
-    cursor.close()
-finally:
-    conn.close()
+df_missing = db.query("""
+    SELECT COUNT(*) AS CNT
+    FROM CARBON.SHIPMENTS
+    WHERE DISTANCE_KM IS NULL
+       OR WEIGHT_TONNES IS NULL
+       OR FUEL_LITRES IS NULL
+""")
+missing_count = int(df_missing.iloc[0]["CNT"])
+print("Shipments with at least one missing value:", missing_count)

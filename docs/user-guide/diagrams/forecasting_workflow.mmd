@@ -1,0 +1,27 @@
+flowchart TD
+    StartForecast([User or Scheduled Pipeline Requests Emission Forecast]) --> FetchData[Fetch Weekly Aggregated Emissions from CARBON.EMISSION_RESULTS]
+    FetchData --> AggregateWeekly[Aggregate by Calendar Week: 53 Historic Data Points]
+    
+    AggregateWeekly --> SplitData["Chronological Time-Based Split\n75% Train (Weeks 1-40) | 25% Test (Weeks 41-53)\n[Zero Lookahead Leakage]"]
+    
+    subgraph Multi_Model_Tournament ["Multi-Model Competition Tournament (ml/forecaster.py)"]
+        M1["Model 1: Naive Baseline\ny_hat(t) = y(t-1)"]
+        M2["Model 2: 3-Week Rolling Moving Average\ny_hat(t) = mean(y_t-1 .. y_t-3)"]
+        M3["Model 3: Holt Double Exponential Smoothing\nLevel + Additive Trend Equations"]
+        M4["Model 4: Regularized Ridge Regressor\nSeasonal Lags + Fourier Harmonics (sin/cos)"]
+        M5["Model 5: Random Forest Regressor\nNon-Linear Decision Trees with Lag Features"]
+        M6["Model 6: Champion Ensemble Blend\nWeighted Dynamic Combination of Top Learners"]
+    end
+
+    SplitData --> M1 & M2 & M3 & M4 & M5 & M6
+
+    M1 & M2 & M3 & M4 & M5 & M6 --> EvaluateMetrics[Compute Test Horizon Metrics:\nMAE, RMSE, MAPE, sMAPE]
+    
+    EvaluateMetrics --> RankModels{Compare MAE vs Naive Baseline}
+    RankModels --> ChampionSelected["Champion Selected: Ensemble Blend\nMAE: 23,315 kg vs Naive 37,083 kg (37.1% Gain)"]
+
+    ChampionSelected --> ForwardInference["Generate Multi-Period Forward Forecast\n(1 to 6 Months Ahead)"]
+    ForwardInference --> UncertaintyBands["Compute 90% Confidence Interval Bounds\n[Lower Bound, Upper Bound]"]
+    
+    UncertaintyBands --> PersistForecast[Commit Predictions to CARBON.FORECASTS]
+    PersistForecast --> RenderUI["Render Interactive Streamlit Forecast Viewer\n(Historical Line + Predicted Path + Shaded Confidence Envelope)"]

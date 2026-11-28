@@ -1,71 +1,59 @@
+"""
+Batch emission calculation script using unified DatabaseClient.
+Works seamlessly across both SAP HANA Cloud and local SQLite fallback.
+"""
 
-import os
 from datetime import date
-from dotenv import load_dotenv
-from hdbcli import dbapi
+from src.db import db
 
-load_dotenv()
 
-conn = None
-cursor = None
+def run_emission_calculation():
+    print("[Calculation] Starting emission calculation batch...")
 
-try:
-    conn = dbapi.connect(
-        address=os.getenv("HANA_HOST"),
-        port=int(os.getenv("HANA_PORT", "443")),
-        user=os.getenv("HANA_USER"),
-        password=os.getenv("HANA_PASSWORD"),
-        encrypt=True,
-        sslValidateCertificate=True,
-    )
+    try:
+        # Read shipments that have the measurements needed for calculation
+        df_shipments = db.query("""
+            SELECT
+                S.SHIPMENT_ID,
+                S.DISTANCE_KM,
+                S.WEIGHT_TONNES,
+                S.TRANSPORT_MODE,
+                E.EMISSION_FACTOR
+            FROM CARBON.SHIPMENTS S
+            JOIN CARBON.EMISSION_FACTORS E
+              ON S.TRANSPORT_MODE = E.TRANSPORT_MODE
+            WHERE S.DISTANCE_KM IS NOT NULL
+              AND S.WEIGHT_TONNES IS NOT NULL
+        """)
 
-    cursor = conn.cursor()
+        if df_shipments.empty:
+            print("[Calculation] No eligible shipments found for calculation.")
+            return
 
-    # Read shipments that have the measurements needed for calculation
-    cursor.execute("""
-        SELECT
-            S.SHIPMENT_ID,
-            S.DISTANCE_KM,
-            S.WEIGHT_TONNES,
-            S.TRANSPORT_MODE,
-            E.EMISSION_FACTOR
-        FROM CARBON.SHIPMENTS S
-        JOIN CARBON.EMISSION_FACTORS E
-          ON S.TRANSPORT_MODE = E.TRANSPORT_MODE
-        WHERE S.DISTANCE_KM IS NOT NULL
-          AND S.WEIGHT_TONNES IS NOT NULL
-    """)
+        results = []
+        for idx, row in df_shipments.iterrows():
+            shipment_id = row["SHIPMENT_ID"]
+            distance = float(row["DISTANCE_KM"])
+            weight = float(row["WEIGHT_TONNES"])
+            factor = float(row["EMISSION_FACTOR"])
 
-    shipments = cursor.fetchall()
-    results = []
+            emissions = distance * weight * factor
+            tonne_km = distance * weight
+            emissions_per_tonne_km = emissions / tonne_km if tonne_km > 0 else 0
 
-    for shipment in shipments:
-        shipment_id = shipment[0]
-        distance = float(shipment[1])
-        weight = float(shipment[2])
-        transport_mode = shipment[3]
-        factor = float(shipment[4])
+            results.append((
+                f"RES{idx + 1:04d}",
+                shipment_id,
+                round(emissions, 4),
+                round(emissions_per_tonne_km, 6),
+                str(date.today()),
+                "Synthetic transport-mode factor",
+            ))
 
-        # Simplified demonstration formula
-        emissions = distance * weight * factor
+        # Clear previous results to avoid unique constraint violations in batch re-runs
+        db.execute("DELETE FROM CARBON.EMISSION_RESULTS")
 
-        # Emissions per tonne-kilometre
-        tonne_km = distance * weight
-        emissions_per_tonne_km = (
-            emissions / tonne_km if tonne_km > 0 else 0
-        )
-
-        results.append((
-            f"RES{len(results) + 1:04d}",
-            shipment_id,
-            round(emissions, 4),
-            round(emissions_per_tonne_km, 6),
-            date.today(),
-            "Synthetic transport-mode factor"
-        ))
-
-    if results:
-        cursor.executemany("""
+        db.execute_many("""
             INSERT INTO CARBON.EMISSION_RESULTS
             (RESULT_ID, SHIPMENT_ID, TOTAL_EMISSIONS_KG,
              EMISSIONS_PER_TONNE_KM, CALCULATION_DATE,
@@ -73,21 +61,17 @@ try:
             VALUES (?, ?, ?, ?, ?, ?)
         """, results)
 
-    conn.commit()
+        print("[Calculation] Emission calculation completed successfully!")
+        print(f"[Calculation] Database Backend: {'SAP HANA Cloud' if db.is_hana() else 'Local SQLite (carbon_local.db)'}")
+        print(f"[Calculation] Shipments processed: {len(results)}")
+        print("[Calculation] Emission results saved to CARBON.EMISSION_RESULTS")
 
-    print("Emission calculation completed!")
-    print("Shipments processed:", len(results))
-    print("Emission results saved to CARBON.EMISSION_RESULTS")
+    except Exception as e:
+        print("[Calculation] Emission calculation failed.")
+        print(f"Error type: {type(e).__name__}")
+        print(f"Error details: {e}")
+        raise e
 
-except Exception as e:
-    if conn:
-        conn.rollback()
-    print("Emission calculation failed.")
-    print("Error type:", type(e).__name__)
-    print("Error details:", str(e))
 
-finally:
-    if cursor:
-        cursor.close()
-    if conn:
-        conn.close()
+if __name__ == "__main__":
+    run_emission_calculation()

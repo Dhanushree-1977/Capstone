@@ -1,18 +1,9 @@
+"""
+Final database verification check using unified DatabaseClient.
+Works across both SAP HANA Cloud and local SQLite fallback.
+"""
 
-import os
-from dotenv import load_dotenv
-from hdbcli import dbapi
-
-load_dotenv()
-
-conn = dbapi.connect(
-    address=os.getenv("HANA_HOST"),
-    port=int(os.getenv("HANA_PORT", "443")),
-    user=os.getenv("HANA_USER"),
-    password=os.getenv("HANA_PASSWORD"),
-    encrypt=True,
-    sslValidateCertificate=True,
-)
+from src.db import db
 
 tables = [
     "SUPPLIERS",
@@ -23,34 +14,30 @@ tables = [
     "FORECASTS",
     "ALTERNATIVES",
     "CHAT_LOGS",
+    "ALERTS",
+    "GOALS",
+    "RECOMMENDATIONS_STATE",
 ]
 
-try:
-    cursor = conn.cursor()
+print("=" * 45)
+print("       FINAL CARBON DATABASE CHECK")
+print("=" * 45)
+print(f"Active Backend: {'SAP HANA Cloud' if db.is_hana() else 'Local SQLite (carbon_local.db)'}")
+print("-" * 45)
 
-    print("FINAL CARBON DATABASE CHECK")
-    print("---------------------------")
+all_ok = True
+for table in tables:
+    try:
+        df = db.query(f"SELECT COUNT(*) AS CNT FROM CARBON.{table}")
+        count = int(df.iloc[0]["CNT"])
+        print(f"  ✓ {table:<20}: EXISTS ({count} records)")
+    except Exception as e:
+        print(f"  ✗ {table:<20}: ERROR / MISSING ({e})")
+        all_ok = False
 
-    for table in tables:
-        cursor.execute(
-            """
-            SELECT COUNT(*)
-            FROM SYS.TABLES
-            WHERE SCHEMA_NAME = 'CARBON'
-              AND TABLE_NAME = ?
-            """,
-            (table,),
-        )
-
-        exists = cursor.fetchone()[0] > 0
-
-        if exists:
-            cursor.execute(f"SELECT COUNT(*) FROM CARBON.{table}")
-            count = cursor.fetchone()[0]
-            print(f"{table}: EXISTS, {count} records")
-        else:
-            print(f"{table}: MISSING")
-
-    cursor.close()
-finally:
-    conn.close()
+print("-" * 45)
+if all_ok:
+    print("Database verification status: ALL TABLES OPERATIONAL")
+else:
+    print("Database verification status: WARNINGS OR ERRORS DETECTED")
+print("=" * 45)

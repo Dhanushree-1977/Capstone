@@ -1,0 +1,21 @@
+ALT_ID,MATERIAL,ALT_SUPPLIER_ID,ALT_MODE,DISTANCE_KM,COST_INR,LEAD_TIME_DAYS,ORIGIN,DESTINATION
+1,Trims,SUP001,Road,1200.0,25000.00,4,Mumbai,Bengaluru
+2,Trims,SUP001,Rail,1250.0,18000.00,6,Mumbai,Bengaluru
+3,Cotton,SUP001,Rail,950.0,32000.00,5,Delhi,Pune
+4,Cotton,SUP001,Road,900.0,40000.00,3,Delhi,Pune
+5,Dye,SUP002,Sea,4500.0,48000.00,18,Shanghai,Chennai
+6,Dye,SUP001,Road,1100.0,52000.00,4,Mumbai,Chennai
+7,Urgent Trims,SUP001,Road,1200.0,28000.00,3,Mumbai,Bengaluru
+8,Urgent Trims,SUP007,Sea,6000.0,35000.00,20,Tokyo,Chennai
+9,Packaging,SUP001,Rail,800.0,15000.00,4,Delhi,Bengaluru
+10,Packaging,SUP001,Road,750.0,21000.00,2,Delhi,Bengaluru
+11,General Cargo,SUP001,Rail,1500.0,35000.00,7,Kolkata,Mumbai
+12,General Cargo,SUP001,Road,1450.0,46000.00,4,Kolkata,Mumbai
+13,Hardware,SUP003,Sea,7500.0,90000.00,28,Berlin,Mumbai
+14,Hardware,SUP001,Road,1300.0,38000.00,4,Chennai,Pune
+15,Chemicals,SUP002,Sea,5000.0,65000.00,21,Shanghai,Kolkata
+16,Chemicals,SUP001,Rail,1100.0,42000.00,5,Mumbai,Hyderabad
+17,Auto Components,SUP007,Sea,6200.0,85000.00,24,Tokyo,Chennai
+18,Auto Components,SUP001,Road,850.0,55000.00,3,Pune,Bengaluru
+19,Fabrics,SUP006,Sea,4800.0,58000.00,22,Nile,Mumbai
+20,Fabrics,SUP001,Road,980.0,49000.00,3,Delhi,Kolkata

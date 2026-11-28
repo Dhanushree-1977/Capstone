@@ -1,0 +1,44 @@
+flowchart TD
+    subgraph Caller_Applications ["Application & Analytical Callers"]
+        AppUI["Streamlit Frontend Components (app/streamlit_app.py)"]
+        AgentEngine["Agent & Decision Engine (agent/agent.py)"]
+        MLPipelines["Forecasting & Estimation Pipelines (ml/)"]
+        MLOpsCron["Drift & Retraining Automation (mlops/)"]
+    end
+
+    Caller_Applications --> DB_Manager["Database Connection Manager\n(src/db.py: DatabaseManager Singleton)"]
+
+    subgraph Circuit_Breaker_Routing ["High-Availability Resilience Layer (Circuit Breaker)"]
+        CheckConfig{"HANA_HOST Configured\nin .env & Reachable?"}
+        DB_Manager --> CheckConfig
+
+        CheckConfig -- Yes --> AttemptHANA["Initialize hdbcli.dbapi Connection\nHost: 443 | TLS Enabled | Encrypted Handshake"]
+        AttemptHANA --> ValidateHANA{"Handshake Succeeded?"}
+
+        ValidateHANA -- Yes --> LiveHANA[("SAP HANA Cloud (Active Mode)\nSchema: CARBON")]
+        ValidateHANA -- No --> FallbackNotice["Log Fallback Warning Notice\n'Falling back to local database'"]
+
+        CheckConfig -- No --> FallbackNotice
+        FallbackNotice --> LiveSQLite[("Local SQLite Embedded Engine\n(carbon_local.db)")]
+    end
+
+    subgraph Dialect_Translation ["SQL Dialect Translation & ACID Execution"]
+        LiveHANA --> ExecHANA["Execute SAP HANA SQL Syntax\n(Auto-Commit / Explicit Transaction)"]
+        LiveSQLite --> ExecSQLite["Execute SQLite Standard Syntax\n(Thread-Safe Connection Pooling)"]
+    end
+
+    subgraph Tables_11 ["Operational Relational Schema (CARBON Schema)"]
+        T1["CARBON.SUPPLIERS (8 Records)"]
+        T2["CARBON.EMISSION_FACTORS (4 Records)"]
+        T3["CARBON.SHIPMENTS (501 Records)"]
+        T4["CARBON.SHIPMENTS_TRUTH (500 Records)"]
+        T5["CARBON.EMISSION_RESULTS (434 Records)"]
+        T6["CARBON.FORECASTS (3,219 Records)"]
+        T7["CARBON.ALTERNATIVES (20 Records)"]
+        T8["CARBON.CHAT_LOGS (2,666+ Records)"]
+        T9["CARBON.ALERTS (4 Records)"]
+        T10["CARBON.GOALS (3 Records)"]
+        T11["CARBON.RECOMMENDATIONS_STATE (6 Records)"]
+    end
+
+    ExecHANA & ExecSQLite --- T1 & T2 & T3 & T4 & T5 & T6 & T7 & T8 & T9 & T10 & T11

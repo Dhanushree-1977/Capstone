@@ -1,4 +1,50 @@
-
+# Python
 .env
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv/
+
+# Databases & Cache
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# MLOps Model Binaries & Artifacts
+mlops/models/*.joblib
+mlops/models/*.pkl
+mlops/models/*.model
+
+# Antigravity & Scratch
+scratch/
+.system_generated/
+.DS_Store

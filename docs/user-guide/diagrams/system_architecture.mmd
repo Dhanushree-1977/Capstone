@@ -1,0 +1,69 @@
+graph TD
+    subgraph Presentation_Tier ["Presentation Tier (Streamlit Web Cockpit - Port 8501)"]
+        UI_Nav["Sidebar 3D Navigation & Role-Based Access Control"]
+        S1["Screen 1: Home Dashboard"]
+        S2["Screen 2: Shipment Management & Emissions Analytics"]
+        S3["Screen 3: ML Predictions & Hierarchical Forecasting"]
+        S4["Screen 4: Context-Aware Conversational AI Assistant"]
+        S5["Screen 5: Alternative Recommendations & 3D Trade-Off Space"]
+        S6["Screen 6: Chat History, Audit Trail & ESG Reporting"]
+        S7["Screen 7: Keylight Enterprise Biometric & Passkey Access"]
+    end
+
+    subgraph Agentic_AI_Tier ["Agentic Intelligence & Decision Routing"]
+        AgentCore["CarbonAgent Core Orchestrator (agent/agent.py)"]
+        ContextMgr["Conversation Context Manager (agent/context_manager.py)"]
+        IntentRec["Multi-Intent Semantic Recognizer (agent/intent_recognizer.py)"]
+        RootCause["Root-Cause Decomposition Analyzer (agent/root_cause_analyzer.py)"]
+        RespGen["Response Generator & Provenance Classifier (agent/response_generator.py)"]
+    end
+
+    subgraph Analytical_ML_Tier ["Analytical & Machine Learning Pipelines"]
+        Forecaster["Champion Ensemble Forecaster (ml/forecaster.py)"]
+        Estimator["Spatial Random Forest Gap Estimator (ml/estimator.py)"]
+        AnomalyDet["Z-Score Statistical Anomaly Detector (ml/anomaly_detector.py)"]
+        Simulator["What-If Scenario Simulator (ml/what_if_simulator.py)"]
+        TOPSIS["Multi-Objective TOPSIS Optimizer (src/recommendations.py)"]
+    end
+
+    subgraph MLOps_Tier ["MLOps & Continuous Governance"]
+        DriftCheck["KS-Test & PSI Distribution Monitor (mlops/drift_check.py)"]
+        DataQual["Data Quality & Schema Validator (mlops/data_quality.py)"]
+        Retrain["Automated Retrain Pipeline (mlops/retrain_pipeline.py)"]
+        Registry[("Model Registry JSON (mlops/model_registry.json)")]
+    end
+
+    subgraph Persistence_Tier ["Enterprise Persistence Tier (Circuit Breaker Abstraction)"]
+        DB_Abs["Database Abstraction Layer (src/db.py)"]
+        HANA[("SAP HANA Cloud (Primary: TLS 443)")]
+        SQLite[("Local SQLite Embedded Fallback (carbon_local.db)")]
+        T_Suppliers["CARBON.SUPPLIERS"]
+        T_Factors["CARBON.EMISSION_FACTORS"]
+        T_Shipments["CARBON.SHIPMENTS"]
+        T_Truth["CARBON.SHIPMENTS_TRUTH"]
+        T_Results["CARBON.EMISSION_RESULTS"]
+        T_Forecasts["CARBON.FORECASTS"]
+        T_Alts["CARBON.ALTERNATIVES"]
+        T_Chat["CARBON.CHAT_LOGS"]
+        T_Alerts["CARBON.ALERTS"]
+        T_Goals["CARBON.GOALS"]
+        T_Recs["CARBON.RECOMMENDATIONS_STATE"]
+    end
+
+    UI_Nav --> S1 & S2 & S3 & S4 & S5 & S6 & S7
+    S1 & S2 --> AnomalyDet & DB_Abs
+    S3 --> Forecaster
+    S4 --> AgentCore
+    S5 --> TOPSIS & Simulator
+    S6 --> DB_Abs
+    S7 --> DB_Abs
+
+    AgentCore --> IntentRec & ContextMgr & RootCause & RespGen
+    AgentCore --> Forecaster & Estimator & TOPSIS & DB_Abs
+
+    Forecaster & Estimator --> MLOps_Tier
+    Retrain --> Registry
+
+    DB_Abs --> HANA
+    DB_Abs -.->|Network Partition / Fallback| SQLite
+    HANA --- T_Suppliers & T_Factors & T_Shipments & T_Truth & T_Results & T_Forecasts & T_Alts & T_Chat & T_Alerts & T_Goals & T_Recs

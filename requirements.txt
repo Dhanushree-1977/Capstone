@@ -1,0 +1,17 @@
+# Core Data and Database
+pandas>=2.0.0
+numpy>=1.24.0
+hdbcli>=2.20.0
+python-dotenv>=1.0.0
+
+# Machine Learning and Time Series
+scikit-learn>=1.3.0
+statsmodels>=0.14.0
+
+# Interactive Dashboard and Visualizations
+streamlit>=1.30.0
+plotly>=5.18.0
+
+# Optional / Recommended
+pytest>=7.4.0
+requests>=2.31.0
