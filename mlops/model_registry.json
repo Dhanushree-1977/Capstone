@@ -90,21 +90,8 @@
       "model_rmse": 30659.57,
       "model_mape_pct": 355287.7,
       "improvement_pct": 37.1,
-      "status": "ARCHIVED"
-    },
-    {
-      "model_name": "Carbon-Forecaster-Champion-Ensemble-Blend",
-      "champion_name": "Champion Ensemble Blend",
-      "version": "v20261122-161941",
-      "artifact_path": "E:\\capstone\\Capstone\\mlops\\models\\forecaster_v20261122-161941.joblib",
-      "registered_at": "2026-11-22T16:19:41.967519",
-      "baseline_mae": 37083.62,
-      "model_mae": 26815.45,
-      "model_rmse": 33397.98,
-      "model_mape_pct": 468373.16,
-      "improvement_pct": 27.7,
       "status": "PRODUCTION"
     }
   ],
-  "current_production_version": "v20261122-161941"
+  "current_production_version": "v20261120-104112"
 }

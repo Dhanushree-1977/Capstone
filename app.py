@@ -1,13 +1,15 @@
 
-import os
 import uuid
 from datetime import date
+from typing import Dict, List
 from dotenv import load_dotenv
 
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from hdbcli import dbapi
+
+from src.db import db
+from src.style_loader import inject_css_file
 
 
 # ==========================================================
@@ -28,66 +30,21 @@ load_dotenv()
 # 2. GREEN AND WHITE DESIGN
 # ==========================================================
 
-st.markdown("""
-<style>
-.stApp {
-    background-color: #f5f8f5;
-}
-
-[data-testid="stSidebar"] {
-    background-color: #e8f3eb;
-}
-
-h1, h2, h3 {
-    color: #176b3a;
-}
-
-div[data-testid="stMetric"] {
-    background-color: white;
-    border: 1px solid #d8e8dc;
-    padding: 18px;
-    border-radius: 12px;
-}
-
-div.stButton > button {
-    background-color: #198754;
-    color: white;
-    border-radius: 8px;
-    border: none;
-    padding: 8px 18px;
-}
-
-div.stButton > button:hover {
-    background-color: #126b40;
-    color: white;
-}
-
-div[data-testid="stDataFrame"] {
-    background-color: white;
-}
-
-hr {
-    border-color: #d8e8dc;
-}
-</style>
-""", unsafe_allow_html=True)
+inject_css_file("styles/standalone_app.css")
 
 
 # ==========================================================
 # 3. DATABASE CONNECTION
 # ==========================================================
 
-@st.cache_resource
 def get_connection():
+    return db.get_connection()
 
-    return dbapi.connect(
-        address=os.getenv("HANA_HOST"),
-        port=int(os.getenv("HANA_PORT", "443")),
-        user=os.getenv("HANA_USER"),
-        password=os.getenv("HANA_PASSWORD"),
-        encrypt=True,
-        sslValidateCertificate=True
-    )
+
+def prepare_sql(query: str) -> str:
+    if db.is_hana():
+        return query
+    return query.replace('"CARBON".', "").replace("CARBON.", "")
 
 
 # ==========================================================
@@ -95,13 +52,9 @@ def get_connection():
 # ==========================================================
 
 @st.cache_data(ttl=60)
-def read_table(table_name):
-
-    connection = get_connection()
-
-    query = f'SELECT * FROM "CARBON"."{table_name}"'
-
-    dataframe = pd.read_sql(query, connection)
+def read_table(table_name: str) -> pd.DataFrame:
+    query = f'SELECT * FROM CARBON."{table_name}"'
+    dataframe = db.query(query)
 
     dataframe.columns = [
         str(column).upper().replace("-", "_").replace(" ", "_")
@@ -115,6 +68,11 @@ def read_table(table_name):
 # 5. LOAD APPLICATION DATA
 # ==========================================================
 
+shipments = pd.DataFrame()
+suppliers = pd.DataFrame()
+emissions = pd.DataFrame()
+emission_factors = pd.DataFrame()
+
 try:
 
     shipments = read_table("SHIPMENTS")
@@ -124,7 +82,7 @@ try:
 
 except Exception as error:
 
-    st.error("Unable to connect to SAP HANA Cloud.")
+    st.error("Unable to connect to database.")
 
     st.write(
         "Please check your database connection and .env settings."
@@ -161,7 +119,7 @@ page = st.sidebar.radio(
 st.sidebar.divider()
 
 st.sidebar.caption(
-    "Powered by SAP HANA Cloud"
+    "Powered by SAP HANA Cloud" if db.is_hana() else "Powered by Local SQLite Fallback"
 )
 
 
@@ -363,49 +321,72 @@ if page == "Overview":
             # ------------------------------------------------
 
             if submit_shipment:
+                clean_shipment_id = (shipment_id or "").strip()
+                clean_origin = (origin or "").strip()
+                clean_destination = (destination or "").strip()
+                clean_mode = str(transport_mode or "").strip()
+                dist_val = float(distance or 0.0)
+                weight_val = float(weight or 0.0)
+                fuel_val = float(fuel or 0.0)
+                shipment_date_str = (
+                    shipment_date.isoformat()
+                    if isinstance(shipment_date, date)
+                    else date.today().isoformat()
+                )
 
                 # Basic validation
-                if not shipment_id.strip():
+                if not clean_shipment_id:
 
                     st.error("Please enter a Shipment ID.")
 
-                elif not origin.strip():
+                elif not selected_supplier:
+
+                    st.error("Please select a supplier.")
+
+                elif not clean_origin:
 
                     st.error("Please enter the shipment origin.")
 
-                elif not destination.strip():
+                elif not clean_destination:
 
                     st.error("Please enter the shipment destination.")
 
-                elif distance <= 0:
+                elif not clean_mode:
+
+                    st.error("Please select a transport mode.")
+
+                elif dist_val <= 0:
 
                     st.error("Distance must be greater than zero.")
 
-                elif weight <= 0:
+                elif weight_val <= 0:
 
                     st.error("Weight must be greater than zero.")
 
                 else:
 
                     cursor = None
-
-                    connection = get_connection()
+                    connection = None
 
                     try:
 
+                        connection = get_connection()
                         cursor = connection.cursor()
 
                         # Check for duplicate shipment ID
                         cursor.execute(
-                            """
-                            SELECT COUNT(*)
-                            FROM CARBON.SHIPMENTS
-                            WHERE SHIPMENT_ID = ?
-                            """,
-                            (shipment_id.strip(),)
+                            prepare_sql(
+                                """
+                                SELECT COUNT(*)
+                                FROM CARBON.SHIPMENTS
+                                WHERE SHIPMENT_ID = ?
+                                """
+                            ),
+                            (clean_shipment_id,)
                         )
 
-                        duplicate_count = cursor.fetchone()[0]
+                        duplicate_row = cursor.fetchone()
+                        duplicate_count = duplicate_row[0] if duplicate_row else 0
 
                         if duplicate_count > 0:
 
@@ -417,137 +398,148 @@ if page == "Overview":
                         else:
 
                             # Find supplier ID
-                            supplier_row = suppliers[
+                            matching_suppliers = suppliers[
                                 suppliers["SUPPLIER_NAME"]
                                 == selected_supplier
-                            ].iloc[0]
-
-                            supplier_id = supplier_row["SUPPLIER_ID"]
-
-
-                            # Find emission factor
-                            factor_rows = emission_factors[
-                                emission_factors["TRANSPORT_MODE"]
-                                .astype(str)
-                                .str.strip()
-                                .str.lower()
-                                == transport_mode.lower()
                             ]
 
-                            if factor_rows.empty:
+                            if matching_suppliers.empty:
 
-                                st.error(
-                                    "No emission factor found for "
-                                    f"{transport_mode}."
-                                )
+                                st.error("Selected supplier was not found.")
 
                             else:
 
-                                emission_factor = float(
-                                    factor_rows.iloc[0]["EMISSION_FACTOR"]
-                                )
+                                supplier_id = matching_suppliers.iloc[0]["SUPPLIER_ID"]
 
 
-                                # Calculate emissions
-                                total_emissions = (
-                                    distance
-                                    * weight
-                                    * emission_factor
-                                )
+                                # Find emission factor
+                                factor_rows = emission_factors[
+                                    emission_factors["TRANSPORT_MODE"]
+                                    .astype(str)
+                                    .str.strip()
+                                    .str.lower()
+                                    == clean_mode.lower()
+                                ]
 
-                                tonne_km = distance * weight
+                                if factor_rows.empty:
 
-                                emissions_per_tonne_km = (
-                                    total_emissions / tonne_km
-                                    if tonne_km > 0
-                                    else 0
-                                )
-
-
-                                # Generate unique result ID
-                                result_id = (
-                                    "RES"
-                                    + uuid.uuid4().hex[:12].upper()
-                                )
-
-
-                                # Insert shipment
-                                cursor.execute(
-                                    """
-                                    INSERT INTO CARBON.SHIPMENTS
-                                    (
-                                        SHIPMENT_ID,
-                                        SUPPLIER_ID,
-                                        ORIGIN,
-                                        DESTINATION,
-                                        TRANSPORT_MODE,
-                                        DISTANCE_KM,
-                                        WEIGHT_TONNES,
-                                        FUEL_LITRES,
-                                        SHIPMENT_DATE
+                                    st.error(
+                                        "No emission factor found for "
+                                        f"{clean_mode}."
                                     )
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                                    """,
-                                    (
-                                        shipment_id.strip(),
-                                        supplier_id,
-                                        origin.strip(),
-                                        destination.strip(),
-                                        transport_mode,
-                                        distance,
-                                        weight,
-                                        fuel,
-                                        shipment_date
+
+                                else:
+
+                                    emission_factor = float(
+                                        factor_rows.iloc[0]["EMISSION_FACTOR"]
                                     )
-                                )
 
 
-                                # Insert calculated emissions
-                                cursor.execute(
-                                    """
-                                    INSERT INTO CARBON.EMISSION_RESULTS
-                                    (
-                                        RESULT_ID,
-                                        SHIPMENT_ID,
-                                        TOTAL_EMISSIONS_KG,
-                                        EMISSIONS_PER_TONNE_KM,
-                                        CALCULATION_DATE,
-                                        CALCULATION_METHOD
+                                    # Calculate emissions
+                                    total_emissions = (
+                                        dist_val
+                                        * weight_val
+                                        * emission_factor
                                     )
-                                    VALUES (?, ?, ?, ?, ?, ?)
-                                    """,
-                                    (
-                                        result_id,
-                                        shipment_id.strip(),
-                                        round(total_emissions, 4),
-                                        round(
-                                            emissions_per_tonne_km,
-                                            6
+
+                                    tonne_km = dist_val * weight_val
+
+                                    emissions_per_tonne_km = (
+                                        total_emissions / tonne_km
+                                        if tonne_km > 0
+                                        else 0.0
+                                    )
+
+
+                                    # Generate unique result ID
+                                    result_id = (
+                                        "RES"
+                                        + uuid.uuid4().hex[:12].upper()
+                                    )
+
+
+                                    # Insert shipment
+                                    cursor.execute(
+                                        prepare_sql(
+                                            """
+                                            INSERT INTO CARBON.SHIPMENTS
+                                            (
+                                                SHIPMENT_ID,
+                                                SUPPLIER_ID,
+                                                ORIGIN,
+                                                DESTINATION,
+                                                TRANSPORT_MODE,
+                                                DISTANCE_KM,
+                                                WEIGHT_TONNES,
+                                                FUEL_LITRES,
+                                                SHIPMENT_DATE
+                                            )
+                                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                            """
                                         ),
-                                        date.today(),
-                                        "Synthetic transport-mode factor"
+                                        (
+                                            clean_shipment_id,
+                                            supplier_id,
+                                            clean_origin,
+                                            clean_destination,
+                                            clean_mode,
+                                            dist_val,
+                                            weight_val,
+                                            fuel_val,
+                                            shipment_date_str
+                                        )
                                     )
-                                )
 
 
-                                # Commit both database changes
-                                connection.commit()
+                                    # Insert calculated emissions
+                                    cursor.execute(
+                                        prepare_sql(
+                                            """
+                                            INSERT INTO CARBON.EMISSION_RESULTS
+                                            (
+                                                RESULT_ID,
+                                                SHIPMENT_ID,
+                                                TOTAL_EMISSIONS_KG,
+                                                EMISSIONS_PER_TONNE_KM,
+                                                CALCULATION_DATE,
+                                                CALCULATION_METHOD
+                                            )
+                                            VALUES (?, ?, ?, ?, ?, ?)
+                                            """
+                                        ),
+                                        (
+                                            result_id,
+                                            clean_shipment_id,
+                                            round(total_emissions, 4),
+                                            round(
+                                                emissions_per_tonne_km,
+                                                6
+                                            ),
+                                            date.today().isoformat(),
+                                            "Synthetic transport-mode factor"
+                                        )
+                                    )
 
 
-                                # Clear cached data
-                                read_table.clear()
+                                    # Commit both database changes
+                                    connection.commit()
 
-                                # Store success details before refreshing the page
-                                st.session_state.saved_shipment_id = shipment_id.strip()
-                                st.session_state.saved_emissions = total_emissions
-                                st.session_state.show_shipment_form = False
 
-                                st.rerun()
+                                    # Clear cached data
+                                    read_table.clear()
+
+                                    # Store success details before refreshing the page
+                                    st.session_state.saved_shipment_id = clean_shipment_id
+                                    st.session_state.saved_emissions = total_emissions
+                                    st.session_state.show_shipment_form = False
+
+                                    st.rerun()
 
 
                     except Exception as error:
 
-                        connection.rollback()
+                        if connection is not None:
+                            connection.rollback()
 
                         st.error(
                             "Unable to save shipment. "
@@ -561,6 +553,10 @@ if page == "Overview":
                         if cursor:
 
                             cursor.close()
+
+                        if connection is not None:
+
+                            connection.close()
 
 
     st.divider()
@@ -576,7 +572,8 @@ if page == "Overview":
 
         recent_shipments = shipments.sort_values(
             "SHIPMENT_DATE",
-            ascending=False
+            ascending=False,
+            key=lambda s: pd.to_datetime(s, errors="coerce")
         ).head(10)
 
     else:
@@ -585,7 +582,7 @@ if page == "Overview":
 
     st.dataframe(
         recent_shipments,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -652,16 +649,19 @@ elif page == "Shipments":
 
         if selected_supplier != "All Suppliers":
 
-            selected_supplier_id = suppliers.loc[
+            matching_sup_ids = suppliers.loc[
                 suppliers["SUPPLIER_NAME"].astype(str)
                 == selected_supplier,
                 "SUPPLIER_ID"
-            ].iloc[0]
-
-            filtered_shipments = filtered_shipments[
-                filtered_shipments["SUPPLIER_ID"].astype(str)
-                == str(selected_supplier_id)
             ]
+
+            if not matching_sup_ids.empty:
+                selected_supplier_id = matching_sup_ids.iloc[0]
+
+                filtered_shipments = filtered_shipments[
+                    filtered_shipments["SUPPLIER_ID"].astype(str)
+                    == str(selected_supplier_id)
+                ]
 
 
     # Transport mode filter
@@ -739,7 +739,7 @@ elif page == "Shipments":
 
     st.dataframe(
         filtered_shipments,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -771,227 +771,265 @@ elif page == "Shipments":
             key="edit_shipment_selector"
         )
 
-        shipment_row = shipments[
-            shipments["SHIPMENT_ID"].astype(str) == selected_edit_id
-        ].iloc[0]
-
-        supplier_lookup = suppliers.dropna(subset=["SUPPLIER_ID", "SUPPLIER_NAME"])
-        supplier_names = supplier_lookup["SUPPLIER_NAME"].astype(str).tolist()
-        current_supplier_row = supplier_lookup[
-            supplier_lookup["SUPPLIER_ID"].astype(str)
-            == str(shipment_row["SUPPLIER_ID"])
-        ]
-
-        if current_supplier_row.empty:
-            default_supplier_index = 0
+        if selected_edit_id is None:
+            st.info("No valid shipment IDs found.")
         else:
-            current_supplier_name = str(
-                current_supplier_row.iloc[0]["SUPPLIER_NAME"]
-            )
-            default_supplier_index = (
-                supplier_names.index(current_supplier_name)
-                if current_supplier_name in supplier_names else 0
-            )
+            shipment_row = shipments[
+                shipments["SHIPMENT_ID"].astype(str) == selected_edit_id
+            ].iloc[0]
 
-        current_mode = str(shipment_row.get("TRANSPORT_MODE", "Road"))
-        mode_options = ["Road", "Rail", "Sea", "Air"]
-        mode_index = (
-            mode_options.index(current_mode)
-            if current_mode in mode_options else 0
-        )
+            supplier_lookup = suppliers.dropna(subset=["SUPPLIER_ID", "SUPPLIER_NAME"])
+            supplier_names = supplier_lookup["SUPPLIER_NAME"].astype(str).tolist()
+            current_supplier_row = supplier_lookup[
+                supplier_lookup["SUPPLIER_ID"].astype(str)
+                == str(shipment_row["SUPPLIER_ID"])
+            ]
 
-        current_date = pd.to_datetime(
-            shipment_row.get("SHIPMENT_DATE"), errors="coerce"
-        )
-        default_date = (
-            current_date.date()
-            if pd.notna(current_date) else date.today()
-        )
-
-        def numeric_value(value):
-            converted = pd.to_numeric(value, errors="coerce")
-            return float(converted) if pd.notna(converted) else 0.0
-
-        with st.form("edit_shipment_form"):
-            edit_col1, edit_col2 = st.columns(2)
-
-            with edit_col1:
-                edit_supplier_name = st.selectbox(
-                    "Supplier",
-                    supplier_names,
-                    index=default_supplier_index,
-                    key=f"edit_shipment_supplier_{selected_edit_id}"
-                )
-                edit_origin = st.text_input(
-                    "Origin",
-                    value=str(shipment_row.get("ORIGIN", "") or ""),
-                    key=f"edit_shipment_origin_{selected_edit_id}"
-                )
-                edit_transport_mode = st.selectbox(
-                    "Transport Mode",
-                    mode_options,
-                    index=mode_index,
-                    key=f"edit_shipment_mode_{selected_edit_id}"
-                )
-                edit_distance = st.number_input(
-                    "Distance (km)",
-                    min_value=0.0,
-                    value=numeric_value(shipment_row.get("DISTANCE_KM")),
-                    step=10.0,
-                    key=f"edit_shipment_distance_{selected_edit_id}"
-                )
-
-            with edit_col2:
-                edit_destination = st.text_input(
-                    "Destination",
-                    value=str(shipment_row.get("DESTINATION", "") or ""),
-                    key=f"edit_shipment_destination_{selected_edit_id}"
-                )
-                edit_weight = st.number_input(
-                    "Weight (tonnes)",
-                    min_value=0.0,
-                    value=numeric_value(shipment_row.get("WEIGHT_TONNES")),
-                    step=0.5,
-                    key=f"edit_shipment_weight_{selected_edit_id}"
-                )
-                edit_fuel = st.number_input(
-                    "Fuel consumed (litres)",
-                    min_value=0.0,
-                    value=numeric_value(shipment_row.get("FUEL_LITRES")),
-                    step=1.0,
-                    key=f"edit_shipment_fuel_{selected_edit_id}"
-                )
-                edit_date = st.date_input(
-                    "Shipment Date",
-                    value=default_date,
-                    key=f"edit_shipment_date_{selected_edit_id}"
-                )
-
-            save_shipment_changes = st.form_submit_button(
-                "Save Shipment Changes",
-                type="primary"
-            )
-
-        if save_shipment_changes:
-            if not edit_supplier_name.strip():
-                st.error("Please select a supplier.")
-            elif not edit_origin.strip() or not edit_destination.strip():
-                st.error("Origin and destination cannot be empty.")
-            elif edit_distance <= 0 or edit_weight <= 0:
-                st.error("Distance and weight must be greater than zero.")
+            if current_supplier_row.empty:
+                default_supplier_index = 0
             else:
-                cursor = None
-                connection = get_connection()
+                current_supplier_name = str(
+                    current_supplier_row.iloc[0]["SUPPLIER_NAME"]
+                )
+                default_supplier_index = (
+                    supplier_names.index(current_supplier_name)
+                    if current_supplier_name in supplier_names else 0
+                )
+
+            current_mode = str(shipment_row.get("TRANSPORT_MODE", "Road"))
+            mode_options = ["Road", "Rail", "Sea", "Air"]
+            mode_index = (
+                mode_options.index(current_mode)
+                if current_mode in mode_options else 0
+            )
+
+            current_date = pd.to_datetime(
+                shipment_row.get("SHIPMENT_DATE"), errors="coerce"
+            )
+            default_date = (
+                current_date.date()
+                if pd.notna(current_date) else date.today()
+            )
+
+            def numeric_value(value) -> float:
+                if value is None or pd.isna(value):
+                    return 0.0
                 try:
-                    cursor = connection.cursor()
+                    return float(value)
+                except (TypeError, ValueError):
+                    return 0.0
 
-                    selected_supplier_row = supplier_lookup[
-                        supplier_lookup["SUPPLIER_NAME"].astype(str)
-                        == edit_supplier_name
-                    ].iloc[0]
-                    edit_supplier_id = selected_supplier_row["SUPPLIER_ID"]
+            with st.form("edit_shipment_form"):
+                edit_col1, edit_col2 = st.columns(2)
 
-                    matching_factor = emission_factors[
-                        emission_factors["TRANSPORT_MODE"].astype(str).str.strip().str.lower()
-                        == edit_transport_mode.lower()
-                    ]
+                with edit_col1:
+                    edit_supplier_name = st.selectbox(
+                        "Supplier",
+                        supplier_names,
+                        index=default_supplier_index,
+                        key=f"edit_shipment_supplier_{selected_edit_id}"
+                    )
+                    edit_origin = st.text_input(
+                        "Origin",
+                        value=str(shipment_row.get("ORIGIN", "") or ""),
+                        key=f"edit_shipment_origin_{selected_edit_id}"
+                    )
+                    edit_transport_mode = st.selectbox(
+                        "Transport Mode",
+                        mode_options,
+                        index=mode_index,
+                        key=f"edit_shipment_mode_{selected_edit_id}"
+                    )
+                    edit_distance = st.number_input(
+                        "Distance (km)",
+                        min_value=0.0,
+                        value=numeric_value(shipment_row.get("DISTANCE_KM")),
+                        step=10.0,
+                        key=f"edit_shipment_distance_{selected_edit_id}"
+                    )
 
-                    if matching_factor.empty:
-                        st.error(
-                            f"No emission factor found for {edit_transport_mode}."
-                        )
-                    else:
-                        factor = float(matching_factor.iloc[0]["EMISSION_FACTOR"])
-                        updated_emissions = edit_distance * edit_weight * factor
-                        tonne_km = edit_distance * edit_weight
-                        emissions_per_tonne_km = (
-                            updated_emissions / tonne_km if tonne_km else 0
-                        )
+                with edit_col2:
+                    edit_destination = st.text_input(
+                        "Destination",
+                        value=str(shipment_row.get("DESTINATION", "") or ""),
+                        key=f"edit_shipment_destination_{selected_edit_id}"
+                    )
+                    edit_weight = st.number_input(
+                        "Weight (tonnes)",
+                        min_value=0.0,
+                        value=numeric_value(shipment_row.get("WEIGHT_TONNES")),
+                        step=0.5,
+                        key=f"edit_shipment_weight_{selected_edit_id}"
+                    )
+                    edit_fuel = st.number_input(
+                        "Fuel consumed (litres)",
+                        min_value=0.0,
+                        value=numeric_value(shipment_row.get("FUEL_LITRES")),
+                        step=1.0,
+                        key=f"edit_shipment_fuel_{selected_edit_id}"
+                    )
+                    edit_date = st.date_input(
+                        "Shipment Date",
+                        value=default_date,
+                        key=f"edit_shipment_date_{selected_edit_id}"
+                    )
 
-                        cursor.execute(
-                            """
-                            UPDATE CARBON.SHIPMENTS
-                            SET SUPPLIER_ID = ?, ORIGIN = ?, DESTINATION = ?,
-                                TRANSPORT_MODE = ?, DISTANCE_KM = ?,
-                                WEIGHT_TONNES = ?, FUEL_LITRES = ?,
-                                SHIPMENT_DATE = ?
-                            WHERE SHIPMENT_ID = ?
-                            """,
-                            (
-                                edit_supplier_id,
-                                edit_origin.strip(),
-                                edit_destination.strip(),
-                                edit_transport_mode,
-                                edit_distance,
-                                edit_weight,
-                                edit_fuel,
-                                edit_date,
-                                selected_edit_id
-                            )
-                        )
+                save_shipment_changes = st.form_submit_button(
+                    "Save Shipment Changes",
+                    type="primary"
+                )
 
-                        cursor.execute(
-                            """
-                            SELECT COUNT(*)
-                            FROM CARBON.EMISSION_RESULTS
-                            WHERE SHIPMENT_ID = ?
-                            """,
-                            (selected_edit_id,)
-                        )
-                        existing_result_count = cursor.fetchone()[0]
+            if save_shipment_changes:
+                clean_edit_supplier = (str(edit_supplier_name) if edit_supplier_name else "").strip()
+                clean_edit_origin = (edit_origin or "").strip()
+                clean_edit_destination = (edit_destination or "").strip()
+                clean_edit_mode = (str(edit_transport_mode) if edit_transport_mode else "").strip()
+                edit_dist_val = float(edit_distance or 0.0)
+                edit_weight_val = float(edit_weight or 0.0)
+                edit_fuel_val = float(edit_fuel or 0.0)
+                edit_date_str = (
+                    edit_date.isoformat()
+                    if isinstance(edit_date, date)
+                    else date.today().isoformat()
+                )
 
-                        if existing_result_count:
-                            cursor.execute(
-                                """
-                                UPDATE CARBON.EMISSION_RESULTS
-                                SET TOTAL_EMISSIONS_KG = ?,
-                                    EMISSIONS_PER_TONNE_KM = ?,
-                                    CALCULATION_DATE = ?,
-                                    CALCULATION_METHOD = ?
-                                WHERE SHIPMENT_ID = ?
-                                """,
-                                (
-                                    round(updated_emissions, 4),
-                                    round(emissions_per_tonne_km, 6),
-                                    date.today(),
-                                    "Recalculated after shipment update",
-                                    selected_edit_id
-                                )
-                            )
+                if not clean_edit_supplier:
+                    st.error("Please select a supplier.")
+                elif not clean_edit_origin or not clean_edit_destination:
+                    st.error("Origin and destination cannot be empty.")
+                elif not clean_edit_mode:
+                    st.error("Please select a transport mode.")
+                elif edit_dist_val <= 0 or edit_weight_val <= 0:
+                    st.error("Distance and weight must be greater than zero.")
+                else:
+                    cursor = None
+                    connection = None
+                    try:
+                        connection = get_connection()
+                        cursor = connection.cursor()
+
+                        matching_edit_suppliers = supplier_lookup[
+                            supplier_lookup["SUPPLIER_NAME"].astype(str)
+                            == clean_edit_supplier
+                        ]
+                        if matching_edit_suppliers.empty:
+                            st.error("Selected supplier was not found.")
                         else:
-                            cursor.execute(
-                                """
-                                INSERT INTO CARBON.EMISSION_RESULTS
-                                (RESULT_ID, SHIPMENT_ID, TOTAL_EMISSIONS_KG,
-                                 EMISSIONS_PER_TONNE_KM, CALCULATION_DATE,
-                                 CALCULATION_METHOD)
-                                VALUES (?, ?, ?, ?, ?, ?)
-                                """,
-                                (
-                                    "RES" + uuid.uuid4().hex[:12].upper(),
-                                    selected_edit_id,
-                                    round(updated_emissions, 4),
-                                    round(emissions_per_tonne_km, 6),
-                                    date.today(),
-                                    "Recalculated after shipment update"
+                            edit_supplier_id = matching_edit_suppliers.iloc[0]["SUPPLIER_ID"]
+
+                            matching_factor = emission_factors[
+                                emission_factors["TRANSPORT_MODE"].astype(str).str.strip().str.lower()
+                                == clean_edit_mode.lower()
+                            ]
+
+                            if matching_factor.empty:
+                                st.error(
+                                    f"No emission factor found for {clean_edit_mode}."
                                 )
-                            )
+                            else:
+                                factor = float(matching_factor.iloc[0]["EMISSION_FACTOR"])
+                                updated_emissions = edit_dist_val * edit_weight_val * factor
+                                tonne_km = edit_dist_val * edit_weight_val
+                                emissions_per_tonne_km = (
+                                    updated_emissions / tonne_km if tonne_km else 0.0
+                                )
 
-                        connection.commit()
-                        read_table.clear()
-                        st.success(
-                            f"Shipment {selected_edit_id} updated successfully. "
-                            f"New emissions: {updated_emissions:,.4f} kg CO₂e"
-                        )
-                        st.rerun()
+                                cursor.execute(
+                                    prepare_sql(
+                                        """
+                                        UPDATE CARBON.SHIPMENTS
+                                        SET SUPPLIER_ID = ?, ORIGIN = ?, DESTINATION = ?,
+                                            TRANSPORT_MODE = ?, DISTANCE_KM = ?,
+                                            WEIGHT_TONNES = ?, FUEL_LITRES = ?,
+                                            SHIPMENT_DATE = ?
+                                        WHERE SHIPMENT_ID = ?
+                                        """
+                                    ),
+                                    (
+                                        edit_supplier_id,
+                                        clean_edit_origin,
+                                        clean_edit_destination,
+                                        clean_edit_mode,
+                                        edit_dist_val,
+                                        edit_weight_val,
+                                        edit_fuel_val,
+                                        edit_date_str,
+                                        selected_edit_id
+                                    )
+                                )
 
-                except Exception as error:
-                    connection.rollback()
-                    st.error("Unable to update shipment. Changes were rolled back.")
-                    st.exception(error)
-                finally:
-                    if cursor:
-                        cursor.close()
+                                cursor.execute(
+                                    prepare_sql(
+                                        """
+                                        SELECT COUNT(*)
+                                        FROM CARBON.EMISSION_RESULTS
+                                        WHERE SHIPMENT_ID = ?
+                                        """
+                                    ),
+                                    (selected_edit_id,)
+                                )
+                                existing_row = cursor.fetchone()
+                                existing_result_count = existing_row[0] if existing_row else 0
+
+                                if existing_result_count:
+                                    cursor.execute(
+                                        prepare_sql(
+                                            """
+                                            UPDATE CARBON.EMISSION_RESULTS
+                                            SET TOTAL_EMISSIONS_KG = ?,
+                                                EMISSIONS_PER_TONNE_KM = ?,
+                                                CALCULATION_DATE = ?,
+                                                CALCULATION_METHOD = ?
+                                            WHERE SHIPMENT_ID = ?
+                                            """
+                                        ),
+                                        (
+                                            round(updated_emissions, 4),
+                                            round(emissions_per_tonne_km, 6),
+                                            date.today().isoformat(),
+                                            "Recalculated after shipment update",
+                                            selected_edit_id
+                                        )
+                                    )
+                                else:
+                                    cursor.execute(
+                                        prepare_sql(
+                                            """
+                                            INSERT INTO CARBON.EMISSION_RESULTS
+                                            (RESULT_ID, SHIPMENT_ID, TOTAL_EMISSIONS_KG,
+                                             EMISSIONS_PER_TONNE_KM, CALCULATION_DATE,
+                                             CALCULATION_METHOD)
+                                            VALUES (?, ?, ?, ?, ?, ?)
+                                            """
+                                        ),
+                                        (
+                                            "RES" + uuid.uuid4().hex[:12].upper(),
+                                            selected_edit_id,
+                                            round(updated_emissions, 4),
+                                            round(emissions_per_tonne_km, 6),
+                                            date.today().isoformat(),
+                                            "Recalculated after shipment update"
+                                        )
+                                    )
+
+                                connection.commit()
+                                read_table.clear()
+                                st.success(
+                                    f"Shipment {selected_edit_id} updated successfully. "
+                                    f"New emissions: {updated_emissions:,.4f} kg CO₂e"
+                                )
+                                st.rerun()
+
+                    except Exception as error:
+                        if connection is not None:
+                            connection.rollback()
+                        st.error("Unable to update shipment. Changes were rolled back.")
+                        st.exception(error)
+                    finally:
+                        if cursor:
+                            cursor.close()
+                        if connection is not None:
+                            connection.close()
 
 
     # ======================================================
@@ -1022,88 +1060,99 @@ elif page == "Shipments":
             key="delete_shipment_selector"
         )
 
-        delete_row = shipments[
-            shipments["SHIPMENT_ID"].astype(str) == selected_delete_id
-        ].iloc[0]
+        if selected_delete_id is None:
+            st.info("No valid shipment IDs found.")
+        else:
+            delete_row = shipments[
+                shipments["SHIPMENT_ID"].astype(str) == selected_delete_id
+            ].iloc[0]
 
-        st.warning(
-            f"You selected shipment **{selected_delete_id}**. "
-            "Review the details carefully before deleting."
-        )
+            st.warning(
+                f"You selected shipment **{selected_delete_id}**. "
+                "Review the details carefully before deleting."
+            )
 
-        preview_columns = [
-            column for column in [
-                "SHIPMENT_ID",
-                "SUPPLIER_ID",
-                "ORIGIN",
-                "DESTINATION",
-                "TRANSPORT_MODE",
-                "DISTANCE_KM",
-                "WEIGHT_TONNES",
-                "SHIPMENT_DATE"
+            preview_columns = [
+                column for column in [
+                    "SHIPMENT_ID",
+                    "SUPPLIER_ID",
+                    "ORIGIN",
+                    "DESTINATION",
+                    "TRANSPORT_MODE",
+                    "DISTANCE_KM",
+                    "WEIGHT_TONNES",
+                    "SHIPMENT_DATE"
+                ]
+                if column in delete_row.index
             ]
-            if column in delete_row.index
-        ]
 
-        st.dataframe(
-            delete_row[preview_columns].to_frame().T,
-            use_container_width=True,
-            hide_index=True
-        )
+            st.dataframe(
+                delete_row[preview_columns].to_frame().T,
+                width="stretch",
+                hide_index=True
+            )
 
-        confirm_delete = st.checkbox(
-            f"I understand that shipment {selected_delete_id} "
-            "will be permanently deleted.",
-            key=f"confirm_delete_shipment_{selected_delete_id}"
-        )
+            confirm_delete = st.checkbox(
+                f"I understand that shipment {selected_delete_id} "
+                "will be permanently deleted.",
+                key=f"confirm_delete_shipment_{selected_delete_id}"
+            )
 
-        if st.button(
-            "Delete Selected Shipment",
-            type="primary",
-            disabled=not confirm_delete,
-            key="delete_selected_shipment_button"
-        ):
-            cursor = None
-            connection = get_connection()
+            if st.button(
+                "Delete Selected Shipment",
+                type="primary",
+                disabled=not confirm_delete,
+                key="delete_selected_shipment_button"
+            ):
+                cursor = None
+                connection = None
 
-            try:
-                cursor = connection.cursor()
+                try:
+                    connection = get_connection()
+                    cursor = connection.cursor()
 
-                # Delete dependent emission records first
-                cursor.execute(
-                    """
-                    DELETE FROM CARBON.EMISSION_RESULTS
-                    WHERE SHIPMENT_ID = ?
-                    """,
-                    (selected_delete_id,)
-                )
+                    # Delete dependent emission records first
+                    cursor.execute(
+                        prepare_sql(
+                            """
+                            DELETE FROM CARBON.EMISSION_RESULTS
+                            WHERE SHIPMENT_ID = ?
+                            """
+                        ),
+                        (selected_delete_id,)
+                    )
 
-                # Then delete the shipment itself
-                cursor.execute(
-                    """
-                    DELETE FROM CARBON.SHIPMENTS
-                    WHERE SHIPMENT_ID = ?
-                    """,
-                    (selected_delete_id,)
-                )
+                    # Then delete the shipment itself
+                    cursor.execute(
+                        prepare_sql(
+                            """
+                            DELETE FROM CARBON.SHIPMENTS
+                            WHERE SHIPMENT_ID = ?
+                            """
+                        ),
+                        (selected_delete_id,)
+                    )
 
-                connection.commit()
-                read_table.clear()
+                    connection.commit()
+                    read_table.clear()
 
-                st.session_state.deleted_shipment_id = selected_delete_id
-                st.rerun()
+                    st.session_state.deleted_shipment_id = selected_delete_id
+                    st.rerun()
 
-            except Exception as error:
-                connection.rollback()
-                st.error(
-                    "Unable to delete shipment. "
-                    "The database transaction was rolled back."
-                )
-                st.exception(error)
+                except Exception as error:
+                    if connection is not None:
+                        connection.rollback()
+                    st.error(
+                        "Unable to delete shipment. "
+                        "The database transaction was rolled back."
+                    )
+                    st.exception(error)
 
-            finally:
-                if cursor:
-                    cursor.close()
+                finally:
+                    if cursor:
+                        cursor.close()
+                    if connection is not None:
+                        connection.close()
 
 
 
@@ -1175,44 +1224,55 @@ elif page == "Suppliers":
             st.rerun()
 
         if submit_supplier:
-            if not supplier_name.strip():
+            clean_sup_name = (supplier_name or "").strip()
+            clean_country = (country or "").strip()
+            clean_region = (region or "").strip()
+            clean_rating = (sustainability_rating or "").strip()
+
+            if not clean_sup_name:
                 st.error("Please enter the Supplier Name.")
-            elif not country.strip():
+            elif not clean_country:
                 st.error("Please enter the Country.")
-            elif not region.strip():
+            elif not clean_region:
                 st.error("Please enter the Region.")
-            elif not sustainability_rating.strip():
+            elif not clean_rating:
                 st.error("Please enter the Sustainability Rating.")
             else:
                 cursor = None
-                connection = get_connection()
+                connection = None
                 try:
+                    connection = get_connection()
                     cursor = connection.cursor()
 
                     # Generate and verify a unique supplier ID
                     supplier_id = "SUP" + uuid.uuid4().hex[:12].upper()
                     cursor.execute(
-                        """SELECT COUNT(*) FROM CARBON.SUPPLIERS
-                        WHERE SUPPLIER_ID = ?""",
+                        prepare_sql(
+                            """SELECT COUNT(*) FROM CARBON.SUPPLIERS
+                            WHERE SUPPLIER_ID = ?"""
+                        ),
                         (supplier_id,)
                     )
-                    if cursor.fetchone()[0] > 0:
+                    count_row = cursor.fetchone()
+                    if count_row and count_row[0] > 0:
                         st.error(
                             "Unable to generate a unique Supplier ID. "
                             "Please try again."
                         )
                     else:
                         cursor.execute(
-                            """INSERT INTO CARBON.SUPPLIERS
-                            (SUPPLIER_ID, SUPPLIER_NAME, COUNTRY, REGION,
-                             SUSTAINABILITY_RATING)
-                            VALUES (?, ?, ?, ?, ?)""",
+                            prepare_sql(
+                                """INSERT INTO CARBON.SUPPLIERS
+                                (SUPPLIER_ID, SUPPLIER_NAME, COUNTRY, REGION,
+                                 SUSTAINABILITY_RATING)
+                                VALUES (?, ?, ?, ?, ?)"""
+                            ),
                             (
                                 supplier_id,
-                                supplier_name.strip(),
-                                country.strip(),
-                                region.strip(),
-                                sustainability_rating.strip()
+                                clean_sup_name,
+                                clean_country,
+                                clean_region,
+                                clean_rating
                             )
                         )
                         connection.commit()
@@ -1223,7 +1283,8 @@ elif page == "Suppliers":
                         st.rerun()
 
                 except Exception as error:
-                    connection.rollback()
+                    if connection is not None:
+                        connection.rollback()
                     st.error(
                         "Unable to save supplier. "
                         "Database transaction rolled back."
@@ -1232,6 +1293,8 @@ elif page == "Suppliers":
                 finally:
                     if cursor:
                         cursor.close()
+                    if connection is not None:
+                        connection.close()
 
     # ======================================================
     # EDIT EXISTING SUPPLIER
@@ -1254,109 +1317,128 @@ elif page == "Suppliers":
             supplier_lookup["SUPPLIER_NAME"].astype(str)
         )
 
-        supplier_options = supplier_lookup[
-            ["SUPPLIER_ID", "SUPPLIER_NAME"]
-        ].to_dict("records")
+        supplier_options: List[Dict[str, str]] = [
+            {
+                "SUPPLIER_ID": str(row["SUPPLIER_ID"]),
+                "SUPPLIER_NAME": str(row["SUPPLIER_NAME"]),
+            }
+            for _, row in supplier_lookup.iterrows()
+        ]
 
         if not supplier_options:
             st.info("No suppliers with valid IDs are available to edit.")
         else:
-            selected_supplier_id = st.selectbox(
+            selected_edit_supplier = st.selectbox(
                 "Select Supplier to Edit",
                 supplier_options,
                 format_func=lambda item: (
                     f"{item['SUPPLIER_NAME']} ({item['SUPPLIER_ID']})"
                 ),
                 key="edit_supplier_selector"
-            )["SUPPLIER_ID"]
+            )
+            if not isinstance(selected_edit_supplier, dict):
+                st.info("No supplier selected.")
+            else:
+                selected_supplier_id = selected_edit_supplier["SUPPLIER_ID"]
 
-            supplier_row = supplier_lookup[
-                supplier_lookup["SUPPLIER_ID"] == selected_supplier_id
-            ].iloc[0]
+                supplier_row = supplier_lookup[
+                    supplier_lookup["SUPPLIER_ID"] == selected_supplier_id
+                ].iloc[0]
 
-            with st.form("edit_supplier_form"):
-                st.markdown("#### Update Supplier Details")
+                with st.form("edit_supplier_form"):
+                    st.markdown("#### Update Supplier Details")
 
-                edit_supplier_name = st.text_input(
-                    "Supplier Name",
-                    value=str(supplier_row.get("SUPPLIER_NAME", "") or ""),
-                    key=f"edit_supplier_name_{selected_supplier_id}"
-                )
-                edit_country = st.text_input(
-                    "Country",
-                    value=str(supplier_row.get("COUNTRY", "") or ""),
-                    key=f"edit_supplier_country_{selected_supplier_id}"
-                )
-                edit_region = st.text_input(
-                    "Region",
-                    value=str(supplier_row.get("REGION", "") or ""),
-                    key=f"edit_supplier_region_{selected_supplier_id}"
-                )
-                edit_rating = st.text_input(
-                    "Sustainability Rating",
-                    value=str(
-                        supplier_row.get("SUSTAINABILITY_RATING", "") or ""
-                    ),
-                    key=f"edit_supplier_rating_{selected_supplier_id}"
-                )
+                    edit_supplier_name = st.text_input(
+                        "Supplier Name",
+                        value=str(supplier_row.get("SUPPLIER_NAME", "") or ""),
+                        key=f"edit_supplier_name_{selected_supplier_id}"
+                    )
+                    edit_country = st.text_input(
+                        "Country",
+                        value=str(supplier_row.get("COUNTRY", "") or ""),
+                        key=f"edit_supplier_country_{selected_supplier_id}"
+                    )
+                    edit_region = st.text_input(
+                        "Region",
+                        value=str(supplier_row.get("REGION", "") or ""),
+                        key=f"edit_supplier_region_{selected_supplier_id}"
+                    )
+                    edit_rating = st.text_input(
+                        "Sustainability Rating",
+                        value=str(
+                            supplier_row.get("SUSTAINABILITY_RATING", "") or ""
+                        ),
+                        key=f"edit_supplier_rating_{selected_supplier_id}"
+                    )
 
-                save_supplier_changes = st.form_submit_button(
-                    "Save Supplier Changes",
-                    type="primary"
-                )
+                    save_supplier_changes = st.form_submit_button(
+                        "Save Supplier Changes",
+                        type="primary"
+                    )
 
-            if save_supplier_changes:
-                if not edit_supplier_name.strip():
-                    st.error("Please enter the Supplier Name.")
-                elif not edit_country.strip():
-                    st.error("Please enter the Country.")
-                elif not edit_region.strip():
-                    st.error("Please enter the Region.")
-                elif not edit_rating.strip():
-                    st.error("Please enter the Sustainability Rating.")
-                else:
-                    cursor = None
-                    connection = get_connection()
-                    try:
-                        cursor = connection.cursor()
-                        cursor.execute(
-                            """
-                            UPDATE CARBON.SUPPLIERS
-                            SET SUPPLIER_NAME = ?,
-                                COUNTRY = ?,
-                                REGION = ?,
-                                SUSTAINABILITY_RATING = ?
-                            WHERE SUPPLIER_ID = ?
-                            """,
-                            (
-                                edit_supplier_name.strip(),
-                                edit_country.strip(),
-                                edit_region.strip(),
-                                edit_rating.strip(),
-                                selected_supplier_id
+                if save_supplier_changes:
+                    clean_edit_sup_name = (edit_supplier_name or "").strip()
+                    clean_edit_country = (edit_country or "").strip()
+                    clean_edit_region = (edit_region or "").strip()
+                    clean_edit_rating = (edit_rating or "").strip()
+
+                    if not clean_edit_sup_name:
+                        st.error("Please enter the Supplier Name.")
+                    elif not clean_edit_country:
+                        st.error("Please enter the Country.")
+                    elif not clean_edit_region:
+                        st.error("Please enter the Region.")
+                    elif not clean_edit_rating:
+                        st.error("Please enter the Sustainability Rating.")
+                    else:
+                        cursor = None
+                        connection = None
+                        try:
+                            connection = get_connection()
+                            cursor = connection.cursor()
+                            cursor.execute(
+                                prepare_sql(
+                                    """
+                                    UPDATE CARBON.SUPPLIERS
+                                    SET SUPPLIER_NAME = ?,
+                                        COUNTRY = ?,
+                                        REGION = ?,
+                                        SUSTAINABILITY_RATING = ?
+                                    WHERE SUPPLIER_ID = ?
+                                    """
+                                ),
+                                (
+                                    clean_edit_sup_name,
+                                    clean_edit_country,
+                                    clean_edit_region,
+                                    clean_edit_rating,
+                                    selected_supplier_id
+                                )
                             )
-                        )
-                        connection.commit()
-                        read_table.clear()
-                        st.session_state.updated_supplier_id = selected_supplier_id
-                        st.rerun()
-                    except Exception as error:
-                        connection.rollback()
-                        st.error(
-                            "Unable to update supplier. "
-                            "Database transaction rolled back."
-                        )
-                        st.exception(error)
-                    finally:
-                        if cursor:
-                            cursor.close()
+                            connection.commit()
+                            read_table.clear()
+                            st.session_state.updated_supplier_id = selected_supplier_id
+                            st.rerun()
+                        except Exception as error:
+                            if connection is not None:
+                                connection.rollback()
+                            st.error(
+                                "Unable to update supplier. "
+                                "Database transaction rolled back."
+                            )
+                            st.exception(error)
+                        finally:
+                            if cursor:
+                                cursor.close()
+                            if connection is not None:
+                                connection.close()
 
-            if "updated_supplier_id" in st.session_state:
-                st.success(
-                    f"Supplier {st.session_state.updated_supplier_id} "
-                    "updated successfully!"
-                )
-                del st.session_state.updated_supplier_id
+                if "updated_supplier_id" in st.session_state:
+                    st.success(
+                        f"Supplier {st.session_state.updated_supplier_id} "
+                        "updated successfully!"
+                    )
+                    del st.session_state.updated_supplier_id
 
     # ======================================================
     # DELETE EXISTING SUPPLIER
@@ -1385,9 +1467,13 @@ elif page == "Suppliers":
             delete_supplier_lookup["SUPPLIER_NAME"].astype(str)
         )
 
-        delete_supplier_options = delete_supplier_lookup[
-            ["SUPPLIER_ID", "SUPPLIER_NAME"]
-        ].to_dict("records")
+        delete_supplier_options: List[Dict[str, str]] = [
+            {
+                "SUPPLIER_ID": str(row["SUPPLIER_ID"]),
+                "SUPPLIER_NAME": str(row["SUPPLIER_NAME"]),
+            }
+            for _, row in delete_supplier_lookup.iterrows()
+        ]
 
         if not delete_supplier_options:
             st.info("No suppliers with valid IDs are available to delete.")
@@ -1400,89 +1486,101 @@ elif page == "Suppliers":
                 ),
                 key="delete_supplier_selector"
             )
-            delete_supplier_id = selected_delete_supplier["SUPPLIER_ID"]
-
-            delete_supplier_row = delete_supplier_lookup[
-                delete_supplier_lookup["SUPPLIER_ID"] == delete_supplier_id
-            ].iloc[0]
-
-            supplier_preview_columns = [
-                column for column in [
-                    "SUPPLIER_ID", "SUPPLIER_NAME", "COUNTRY",
-                    "REGION", "SUSTAINABILITY_RATING"
-                ]
-                if column in delete_supplier_row.index
-            ]
-            st.dataframe(
-                delete_supplier_row[supplier_preview_columns].to_frame().T,
-                use_container_width=True,
-                hide_index=True
-            )
-
-            # A supplier with shipments cannot be deleted; reassign those
-            # shipments first so shipment and emission reports remain valid.
-            linked_shipments = shipments[
-                shipments["SUPPLIER_ID"].astype(str) == delete_supplier_id
-            ] if "SUPPLIER_ID" in shipments.columns else pd.DataFrame()
-
-            if not linked_shipments.empty:
-                st.warning(
-                    f"This supplier has {len(linked_shipments)} linked shipment(s). "
-                    "It cannot be deleted yet. Reassign or remove those shipments first."
-                )
+            if not isinstance(selected_delete_supplier, dict):
+                st.info("No supplier selected.")
             else:
-                confirm_supplier_delete = st.checkbox(
-                    f"I understand that supplier {delete_supplier_id} "
-                    "will be permanently deleted.",
-                    key=f"confirm_delete_supplier_{delete_supplier_id}"
+                delete_supplier_id = selected_delete_supplier["SUPPLIER_ID"]
+
+                delete_supplier_row = delete_supplier_lookup[
+                    delete_supplier_lookup["SUPPLIER_ID"] == delete_supplier_id
+                ].iloc[0]
+
+                supplier_preview_columns = [
+                    column for column in [
+                        "SUPPLIER_ID", "SUPPLIER_NAME", "COUNTRY",
+                        "REGION", "SUSTAINABILITY_RATING"
+                    ]
+                    if column in delete_supplier_row.index
+                ]
+                st.dataframe(
+                    delete_supplier_row[supplier_preview_columns].to_frame().T,
+                    width="stretch",
+                    hide_index=True
                 )
 
-                if st.button(
-                    "Delete Selected Supplier",
-                    type="primary",
-                    disabled=not confirm_supplier_delete,
-                    key="delete_selected_supplier_button"
-                ):
-                    cursor = None
-                    connection = get_connection()
-                    try:
-                        cursor = connection.cursor()
+                # A supplier with shipments cannot be deleted; reassign those
+                # shipments first so shipment and emission reports remain valid.
+                linked_shipments = shipments[
+                    shipments["SUPPLIER_ID"].astype(str) == delete_supplier_id
+                ] if "SUPPLIER_ID" in shipments.columns else pd.DataFrame()
 
-                        # Recheck linked shipments in the database immediately
-                        # before deletion to avoid deleting a newly-used supplier.
-                        cursor.execute(
-                            """SELECT COUNT(*) FROM CARBON.SHIPMENTS
-                               WHERE SUPPLIER_ID = ?""",
-                            (delete_supplier_id,)
-                        )
-                        linked_count = cursor.fetchone()[0]
+                if not linked_shipments.empty:
+                    st.warning(
+                        f"This supplier has {len(linked_shipments)} linked shipment(s). "
+                        "It cannot be deleted yet. Reassign or remove those shipments first."
+                    )
+                else:
+                    confirm_supplier_delete = st.checkbox(
+                        f"I understand that supplier {delete_supplier_id} "
+                        "will be permanently deleted.",
+                        key=f"confirm_delete_supplier_{delete_supplier_id}"
+                    )
 
-                        if linked_count > 0:
-                            st.warning(
-                                f"Deletion blocked: this supplier now has "
-                                f"{linked_count} linked shipment(s)."
-                            )
-                        else:
+                    if st.button(
+                        "Delete Selected Supplier",
+                        type="primary",
+                        disabled=not confirm_supplier_delete,
+                        key="delete_selected_supplier_button"
+                    ):
+                        cursor = None
+                        connection = None
+                        try:
+                            connection = get_connection()
+                            cursor = connection.cursor()
+
+                            # Recheck linked shipments in the database immediately
+                            # before deletion to avoid deleting a newly-used supplier.
                             cursor.execute(
-                                """DELETE FROM CARBON.SUPPLIERS
-                                   WHERE SUPPLIER_ID = ?""",
+                                prepare_sql(
+                                    """SELECT COUNT(*) FROM CARBON.SHIPMENTS
+                                       WHERE SUPPLIER_ID = ?"""
+                                ),
                                 (delete_supplier_id,)
                             )
-                            connection.commit()
-                            read_table.clear()
-                            st.session_state.deleted_supplier_id = delete_supplier_id
-                            st.rerun()
+                            linked_row = cursor.fetchone()
+                            linked_count = linked_row[0] if linked_row else 0
 
-                    except Exception as error:
-                        connection.rollback()
-                        st.error(
-                            "Unable to delete supplier. "
-                            "The database transaction was rolled back."
-                        )
-                        st.exception(error)
-                    finally:
-                        if cursor:
-                            cursor.close()
+                            if linked_count > 0:
+                                st.warning(
+                                    f"Deletion blocked: this supplier now has "
+                                    f"{linked_count} linked shipment(s)."
+                                )
+                            else:
+                                cursor.execute(
+                                    prepare_sql(
+                                        """DELETE FROM CARBON.SUPPLIERS
+                                           WHERE SUPPLIER_ID = ?"""
+                                    ),
+                                    (delete_supplier_id,)
+                                )
+                                connection.commit()
+                                read_table.clear()
+                                st.session_state.deleted_supplier_id = delete_supplier_id
+                                st.rerun()
+
+                        except Exception as error:
+                            if connection is not None:
+                                connection.rollback()
+                            st.error(
+                                "Unable to delete supplier. "
+                                "The database transaction was rolled back."
+                            )
+                            st.exception(error)
+                        finally:
+                            if cursor:
+                                cursor.close()
+                            if connection is not None:
+                                connection.close()
 
     st.divider()
 
@@ -1512,7 +1610,7 @@ elif page == "Suppliers":
 
     st.dataframe(
         suppliers,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -1629,7 +1727,7 @@ elif page == "Emission Analysis":
                 if not mode_data.empty:
                     mode_summary = (
                         mode_data.groupby("TRANSPORT_MODE", as_index=False)
-                        ["TOTAL_EMISSIONS_KG"].sum()
+                        .agg(TOTAL_EMISSIONS_KG=("TOTAL_EMISSIONS_KG", "sum"))
                         .sort_values("TOTAL_EMISSIONS_KG", ascending=False)
                     )
                     mode_col1, mode_col2 = st.columns(2)
@@ -1649,7 +1747,7 @@ elif page == "Emission Analysis":
                             plot_bgcolor="white", paper_bgcolor="white",
                             showlegend=False
                         )
-                        st.plotly_chart(fig_mode, use_container_width=True)
+                        st.plotly_chart(fig_mode, width="stretch")
                     with mode_col2:
                         # Show shipment count distribution, not emissions again.
                         # Count each shipment once for its transport mode.
@@ -1681,7 +1779,7 @@ elif page == "Emission Analysis":
                                 )
                                 st.plotly_chart(
                                     fig_mode_share,
-                                    use_container_width=True
+                                    width="stretch"
                                 )
                         else:
                             st.info(
@@ -1704,7 +1802,7 @@ elif page == "Emission Analysis":
                     )
                     monthly_summary = (
                         trend_data.groupby("MONTH", as_index=False)
-                        ["TOTAL_EMISSIONS_KG"].sum()
+                        .agg(TOTAL_EMISSIONS_KG=("TOTAL_EMISSIONS_KG", "sum"))
                         .sort_values("MONTH")
                     )
                     fig_monthly = px.line(
@@ -1721,7 +1819,7 @@ elif page == "Emission Analysis":
                     fig_monthly.update_layout(
                         plot_bgcolor="white", paper_bgcolor="white"
                     )
-                    st.plotly_chart(fig_monthly, use_container_width=True)
+                    st.plotly_chart(fig_monthly, width="stretch")
 
             # 3. Highest-emission suppliers
             if "SUPPLIER_ID" in analysis_data.columns:
@@ -1731,7 +1829,7 @@ elif page == "Emission Analysis":
                 if not supplier_data.empty:
                     supplier_summary = (
                         supplier_data.groupby("SUPPLIER_ID", as_index=False)
-                        ["TOTAL_EMISSIONS_KG"].sum()
+                        .agg(TOTAL_EMISSIONS_KG=("TOTAL_EMISSIONS_KG", "sum"))
                     )
                     if "SUPPLIER_ID" in suppliers.columns and "SUPPLIER_NAME" in suppliers.columns:
                         supplier_lookup = suppliers[
@@ -1762,7 +1860,7 @@ elif page == "Emission Analysis":
                     fig_suppliers.update_layout(
                         plot_bgcolor="white", paper_bgcolor="white"
                     )
-                    st.plotly_chart(fig_suppliers, use_container_width=True)
+                    st.plotly_chart(fig_suppliers, width="stretch")
 
             st.divider()
 
@@ -1793,7 +1891,7 @@ elif page == "Emission Analysis":
 
                 st.plotly_chart(
                     fig,
-                    use_container_width=True
+                    width="stretch"
                 )
 
                 highest_row = top_emissions.iloc[0]
@@ -1817,7 +1915,7 @@ elif page == "Emission Analysis":
 
             st.dataframe(
                 valid_emissions,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 
@@ -2005,7 +2103,7 @@ elif page == "Supplier Emission Analysis":
 
             st.plotly_chart(
                 fig,
-                use_container_width=True
+                width="stretch"
             )
 
             st.divider()
@@ -2014,7 +2112,7 @@ elif page == "Supplier Emission Analysis":
 
             st.dataframe(
                 supplier_summary,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 

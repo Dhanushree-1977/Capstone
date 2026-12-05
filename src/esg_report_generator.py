@@ -18,6 +18,7 @@ from src.db import db
 from src.goal_tracker import get_goals
 from src.supplier_intelligence import get_supplier_scorecards
 from src.recommendations_manager import get_all_recommendations
+from src.style_loader import load_css_text
 from ml.anomaly_detector import anomaly_detector
 
 
@@ -258,149 +259,6 @@ class ESGReportGenerator:
         df = db.query(sql)
         return df.to_csv(index=False)
 
-    def export_pdf(self) -> bytes:
-        """
-        Generates a publication-quality corporate ESG disclosure PDF document.
-        Returns binary PDF bytes suitable for direct download or archiving.
-        """
-        import io
-        from reportlab.lib.pagesizes import letter
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib import colors
-
-        buffer = io.BytesIO()
-        doc = SimpleDocTemplate(
-            buffer,
-            pagesize=letter,
-            rightMargin=36,
-            leftMargin=36,
-            topMargin=36,
-            bottomMargin=36,
-        )
-
-        styles = getSampleStyleSheet()
-        title_style = ParagraphStyle(
-            "DocTitle",
-            parent=styles["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=18,
-            leading=22,
-            textColor=colors.HexColor("#064e3b"),
-        )
-        subtitle_style = ParagraphStyle(
-            "DocSubTitle",
-            parent=styles["Normal"],
-            fontName="Helvetica",
-            fontSize=9,
-            leading=13,
-            textColor=colors.HexColor("#4b5563"),
-        )
-        heading_style = ParagraphStyle(
-            "SectionHeading",
-            parent=styles["Normal"],
-            fontName="Helvetica-Bold",
-            fontSize=11,
-            leading=15,
-            textColor=colors.HexColor("#0f172a"),
-            spaceBefore=10,
-            spaceAfter=5,
-        )
-
-        data = self.get_esg_data()
-        meta = data["report_meta"]
-        kpis = data["kpis"]
-        mode_df = data["mode_summary"]
-        supp_df = data["suppliers"]
-
-        elements = []
-        elements.append(Paragraph("CarbonIQ Enterprise Scope 3 ESG Audit Report", title_style))
-        elements.append(Paragraph(f"GHG Protocol Value Chain Standard | Generated: {meta['generated_at']} | Audit Status: Verified", subtitle_style))
-        elements.append(Spacer(1, 10))
-        elements.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#10b981"), spaceAfter=10))
-
-        # KPI Summary Table
-        kpi_table_data = [
-            ["Gross Scope 3 Footprint", "Upstream (Cat 4)", "Freight Moved", "Carbon Intensity"],
-            [
-                f"{kpis['total_emissions_tonnes']:,.1f} t CO2e",
-                f"{kpis['scope3_cat4_tonnes']:,.1f} t CO2e",
-                f"{kpis['total_tonnes_moved']:,.1f} Tonnes",
-                f"{kpis['overall_carbon_intensity_kg_per_tkm']:.4f} kg/tkm",
-            ],
-        ]
-        t_kpi = Table(kpi_table_data, colWidths=[135, 135, 135, 135])
-        t_kpi.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f0fdf4")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#166534")),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, 0), 9),
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("FONTNAME", (0, 1), (-1, 1), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 1), (-1, 1), 12),
-            ("TEXTCOLOR", (0, 1), (-1, 1), colors.HexColor("#064e3b")),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#bbf7d0")),
-            ("TOPPADDING", (0, 0), (-1, -1), 6),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ]))
-        elements.append(t_kpi)
-        elements.append(Spacer(1, 12))
-
-        # Modal Breakdown Table
-        elements.append(Paragraph("1. Transport Mode Activity Breakdown (Category 4)", heading_style))
-        modal_rows = [["Mode", "Shipments", "Weight (t)", "Emissions (t CO2e)", "Share (%)", "Intensity (g/tkm)"]]
-        for _, r in mode_df.iterrows():
-            modal_rows.append([
-                str(r["TRANSPORT_MODE"]),
-                f"{int(r['Shipment_Count']):,}",
-                f"{float(r['Weight_Tonnes']):,.1f}",
-                f"{float(r['Emissions_Tonnes_CO2e']):,.1f}",
-                f"{float(r['Share_of_Footprint_Pct']):.1f}%",
-                f"{float(r['Intensity_gCO2e_per_tkm']):.1f}",
-            ])
-        t_modal = Table(modal_rows, colWidths=[90, 80, 90, 100, 80, 100])
-        t_modal.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f8fafc")),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 8),
-            ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
-        elements.append(t_modal)
-        elements.append(Spacer(1, 12))
-
-        # Top Suppliers Table
-        elements.append(Paragraph("2. Top Supplier ESG Performance Scorecards", heading_style))
-        supp_rows = [["Supplier Name", "Rating", "Shipments", "Emissions (t CO2e)", "Share (%)", "ESG Score"]]
-        supp_list = supp_df if isinstance(supp_df, list) else (supp_df.to_dict("records") if hasattr(supp_df, "to_dict") else [])
-        for s in supp_list[:6]:
-            supp_rows.append([
-                str(s.get("SUPPLIER_NAME", "")),
-                str(s.get("RATING", "B")),
-                f"{int(s.get('SHIPMENT_COUNT', 0)):,}",
-                f"{float(s.get('TOTAL_EMISSIONS_TONNES', 0.0)):,.1f}",
-                f"{float(s.get('SHARE_PCT', 0.0)):.1f}%",
-                f"{float(s.get('SCORE', 75.0)):.1f}/100",
-            ])
-        t_supp = Table(supp_rows, colWidths=[140, 60, 70, 100, 80, 90])
-        t_supp.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f8fafc")),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 8),
-            ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
-        elements.append(t_supp)
-
-        doc.build(elements)
-        buffer.seek(0)
-        return buffer.getvalue()
-
     def export_html_report(self) -> str:
         """
         Generates a publication-quality executive HTML report with print styles,
@@ -419,11 +277,11 @@ class ESGReportGenerator:
                 modal_html += f"""
                 <tr>
                     <td><strong>{r['TRANSPORT_MODE']}</strong></td>
-                    <td style="text-align: right;">{r['Shipment_Count']:,}</td>
-                    <td style="text-align: right;">{r['Weight_Tonnes']:,.1f} t</td>
-                    <td style="text-align: right;">{r['Total_Emissions_Kg']/1000.0:,.2f} t CO2e</td>
-                    <td style="text-align: right;"><strong>{r['Share_of_Footprint_Pct']}%</strong></td>
-                    <td style="text-align: right;">{r['Intensity_gCO2e_per_tkm']:,.1f} g/tkm</td>
+                    <td class="num">{r['Shipment_Count']:,}</td>
+                    <td class="num">{r['Weight_Tonnes']:,.1f} t</td>
+                    <td class="num">{r['Total_Emissions_Kg']/1000.0:,.2f} t CO2e</td>
+                    <td class="num"><strong>{r['Share_of_Footprint_Pct']}%</strong></td>
+                    <td class="num">{r['Intensity_gCO2e_per_tkm']:,.1f} g/tkm</td>
                 </tr>
                 """
 
@@ -436,160 +294,68 @@ class ESGReportGenerator:
             <tr>
                 <td><strong>{s['supplier_name']}</strong></td>
                 <td><span class="badge badge-{rating_str}">Class {rating_val}</span></td>
-                <td style="text-align: right;">{s['shipment_count']}</td>
-                <td style="text-align: right;">{s['total_emissions_tonnes']:,.2f} t CO2e</td>
-                <td style="text-align: right;">{s.get('portfolio_share_pct', 0.0)}%</td>
-                <td style="text-align: right;"><strong>{s['sustainability_score']}/100</strong></td>
+                <td class="num">{s['shipment_count']}</td>
+                <td class="num">{s['total_emissions_tonnes']:,.2f} t CO2e</td>
+                <td class="num">{s.get('portfolio_share_pct', 0.0)}%</td>
+                <td class="num"><strong>{s['sustainability_score']}/100</strong></td>
             </tr>
             """
 
         # Build goals rows
         goals_html = ""
         for g in data["goals"]:
-            status_color = "#10b981" if g["status"] == "ON_TRACK" else ("#f59e0b" if g["status"] == "AT_RISK" else "#ef4444")
+            status_cls = (
+                "goal-status--on-track"
+                if g["status"] == "ON_TRACK"
+                else ("goal-status--at-risk" if g["status"] == "AT_RISK" else "goal-status--behind")
+            )
             goals_html += f"""
             <tr>
                 <td><strong>{g['goal_name']}</strong></td>
                 <td>{g['target_type']}</td>
-                <td style="text-align: right;">{g['target_value']}</td>
-                <td style="text-align: right;">{g['current_value']}</td>
-                <td style="text-align: right;"><strong>{g['progress_pct']}%</strong></td>
-                <td><span style="color: {status_color}; font-weight: 700;">{g['status']}</span></td>
+                <td class="num">{g['target_value']}</td>
+                <td class="num">{g['current_value']}</td>
+                <td class="num"><strong>{g['progress_pct']}%</strong></td>
+                <td><span class="goal-status {status_cls}">{g['status']}</span></td>
             </tr>
             """
 
+        report_css = load_css_text("styles/esg_report.css")
         html = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <title>CarbonIQ ESG & Scope 3 Carbon Disclosure Report</title>
     <style>
-        body {{
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #ffffff;
-            color: #1e293b;
-            margin: 0;
-            padding: 40px;
-            line-height: 1.6;
-        }}
-        .header {{
-            border-bottom: 3px solid #0284c7;
-            padding-bottom: 20px;
-            margin-bottom: 30px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-        }}
-        .brand {{
-            font-size: 28px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.5px;
-        }}
-        .brand span {{ color: #0284c7; }}
-        .badge {{
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 9999px;
-            font-size: 12px;
-            font-weight: 700;
-        }}
-        .badge-a {{ background-color: #dcfce7; color: #166534; }}
-        .badge-b {{ background-color: #fef3c7; color: #92400e; }}
-        .badge-c {{ background-color: #fee2e2; color: #991b1b; }}
-        .kpi-grid {{
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 16px;
-            margin-bottom: 35px;
-        }}
-        .kpi-card {{
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 16px;
-            text-align: center;
-        }}
-        .kpi-label {{
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-            color: #64748b;
-            margin-bottom: 6px;
-        }}
-        .kpi-value {{
-            font-size: 24px;
-            font-weight: 800;
-            color: #0f172a;
-        }}
-        table {{
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 30px;
-            font-size: 14px;
-        }}
-        th {{
-            background-color: #f1f5f9;
-            color: #334155;
-            text-align: left;
-            padding: 10px 14px;
-            border-bottom: 2px solid #cbd5e1;
-            font-weight: 700;
-        }}
-        td {{
-            padding: 10px 14px;
-            border-bottom: 1px solid #e2e8f0;
-        }}
-        h2 {{
-            color: #0f172a;
-            font-size: 18px;
-            font-weight: 700;
-            margin-top: 30px;
-            margin-bottom: 15px;
-            border-left: 4px solid #0284c7;
-            padding-left: 10px;
-        }}
-        .footer {{
-            border-top: 1px solid #e2e8f0;
-            margin-top: 50px;
-            padding-top: 20px;
-            font-size: 12px;
-            color: #64748b;
-            display: flex;
-            justify-content: space-between;
-        }}
-        @media print {{
-            body {{ padding: 20px; }}
-            .kpi-card {{ border: 1px solid #ccc; }}
-        }}
+{report_css}
     </style>
 </head>
 <body>
     <div class="header">
         <div>
             <div class="brand">Carbon<span>IQ</span> Enterprise ESG Disclosure</div>
-            <div style="color: #64748b; font-size: 14px; margin-top: 4px;">
+            <div class="header-subtitle">
                 Scope 3 Value Chain Logistics Audit | GHG Protocol Aligned
             </div>
         </div>
-        <div style="text-align: right; font-size: 13px; color: #64748b;">
+        <div class="header-meta">
             <div><strong>Date:</strong> {meta['generated_at']}</div>
-            <div><strong>Audit Status:</strong> <span style="color: #10b981; font-weight: 700;">Verified Active</span></div>
+            <div><strong>Audit Status:</strong> <span class="audit-verified">Verified Active</span></div>
         </div>
     </div>
 
     <div class="kpi-grid">
         <div class="kpi-card">
             <div class="kpi-label">Gross Scope 3 Footprint</div>
-            <div class="kpi-value">{kpis['total_emissions_tonnes']:,.1f} <span style="font-size: 14px; font-weight: 500;">t CO2e</span></div>
+            <div class="kpi-value">{kpis['total_emissions_tonnes']:,.1f} <span class="kpi-unit">t CO2e</span></div>
         </div>
         <div class="kpi-card">
             <div class="kpi-label">Category 4 Upstream</div>
-            <div class="kpi-value">{kpis['scope3_cat4_tonnes']:,.1f} <span style="font-size: 14px; font-weight: 500;">t CO2e</span></div>
+            <div class="kpi-value">{kpis['scope3_cat4_tonnes']:,.1f} <span class="kpi-unit">t CO2e</span></div>
         </div>
         <div class="kpi-card">
             <div class="kpi-label">Freight Payload</div>
-            <div class="kpi-value">{kpis['total_tonnes_moved']:,.1f} <span style="font-size: 14px; font-weight: 500;">Tonnes</span></div>
+            <div class="kpi-value">{kpis['total_tonnes_moved']:,.1f} <span class="kpi-unit">Tonnes</span></div>
         </div>
         <div class="kpi-card">
             <div class="kpi-label">Primary Data Share</div>
@@ -602,11 +368,11 @@ class ESGReportGenerator:
         <thead>
             <tr>
                 <th>Transport Mode</th>
-                <th style="text-align: right;">Shipment Count</th>
-                <th style="text-align: right;">Freight Weight</th>
-                <th style="text-align: right;">Emissions (t CO2e)</th>
-                <th style="text-align: right;">Share (%)</th>
-                <th style="text-align: right;">Intensity (g CO2e/tkm)</th>
+                <th class="num">Shipment Count</th>
+                <th class="num">Freight Weight</th>
+                <th class="num">Emissions (t CO2e)</th>
+                <th class="num">Share (%)</th>
+                <th class="num">Intensity (g CO2e/tkm)</th>
             </tr>
         </thead>
         <tbody>
@@ -620,10 +386,10 @@ class ESGReportGenerator:
             <tr>
                 <th>Supplier Name</th>
                 <th>ESG Class</th>
-                <th style="text-align: right;">Shipments</th>
-                <th style="text-align: right;">Emissions (t CO2e)</th>
-                <th style="text-align: right;">Share (%)</th>
-                <th style="text-align: right;">Sustainability Score</th>
+                <th class="num">Shipments</th>
+                <th class="num">Emissions (t CO2e)</th>
+                <th class="num">Share (%)</th>
+                <th class="num">Sustainability Score</th>
             </tr>
         </thead>
         <tbody>
@@ -637,9 +403,9 @@ class ESGReportGenerator:
             <tr>
                 <th>Goal Title</th>
                 <th>Metric Type</th>
-                <th style="text-align: right;">Target</th>
-                <th style="text-align: right;">Current</th>
-                <th style="text-align: right;">Progress</th>
+                <th class="num">Target</th>
+                <th class="num">Current</th>
+                <th class="num">Progress</th>
                 <th>Status</th>
             </tr>
         </thead>

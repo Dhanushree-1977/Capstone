@@ -1,0 +1,41 @@
+/* CARBONWISE Standalone SAP HANA Tracker Theme (app.py) */
+
+.stApp {
+    background-color: #f5f8f5;
+}
+
+[data-testid="stSidebar"] {
+    background-color: #e8f3eb;
+}
+
+h1, h2, h3 {
+    color: #176b3a;
+}
+
+div[data-testid="stMetric"] {
+    background-color: white;
+    border: 1px solid #d8e8dc;
+    padding: 18px;
+    border-radius: 12px;
+}
+
+div.stButton > button {
+    background-color: #198754;
+    color: white;
+    border-radius: 8px;
+    border: none;
+    padding: 8px 18px;
+}
+
+div.stButton > button:hover {
+    background-color: #126b40;
+    color: white;
+}
+
+div[data-testid="stDataFrame"] {
+    background-color: white;
+}
+
+hr {
+    border-color: #d8e8dc;
+}

@@ -1,0 +1,9 @@
+/* CARBONWISE Login Gate Sidebar Suppression */
+
+section[data-testid="stSidebar"] {
+    display: none !important;
+}
+
+button[data-testid="stSidebarCollapseButton"] {
+    display: none !important;
+}
