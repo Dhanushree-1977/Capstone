@@ -3,7 +3,14 @@ Benchmark Test Suite for Pytest CI/CD Integration
 Wraps evaluate_agent and evaluate_forecaster into standard test cases.
 """
 
+import sys
 import unittest
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from evaluation.evaluate_agent import run_agent_benchmark
 from evaluation.evaluate_forecaster import run_forecaster_evaluation
 

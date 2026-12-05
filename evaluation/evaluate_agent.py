@@ -3,8 +3,15 @@ Comprehensive Agent Evaluation Benchmark (50 Test Questions)
 Member 2 Task - Agent Test Questions, Routing Accuracy, Latency, and Tool Evaluation
 """
 
+import sys
 import time
+from pathlib import Path
 from typing import Any, Dict, List
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from agent.agent import agent_instance
 
 # Benchmark suite of 50 realistic procurement and sustainability test questions
