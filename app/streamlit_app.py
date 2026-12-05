@@ -78,6 +78,15 @@ from src.recommendations_manager import (
     get_recommendations_summary_metrics,
 )
 from src.esg_report_generator import esg_report_generator
+from src.auth import VALID_ROLES, get_role_policy, normalize_role
+from src.auth_ui import (
+    init_auth_session,
+    render_account_security_screen,
+    render_auth_gate,
+    render_profile_screen,
+    render_sidebar_profile_card,
+)
+from src.style_loader import inject_css_file, load_css_text
 from mlops.data_quality import data_quality_engine
 from agent.root_cause_analyzer import root_cause_analyzer
 
@@ -92,474 +101,7 @@ st.set_page_config(
 )
 
 # Custom 3D CSS: Futuristic Emerald & Forest Glassmorphism, 3D Elevation & Ambient Glow
-st.markdown(
-    """
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
-    /* Global Futuristic Dark Emerald & Forest Palette */
-    :root {
-        --bg-deep: #030712;
-        --bg-panel: rgba(6, 20, 16, 0.78);
-        --bg-card: linear-gradient(135deg, rgba(12, 28, 22, 0.88) 0%, rgba(5, 15, 12, 0.96) 100%);
-        --accent-neon: #00ff88;
-        --accent-emerald: #10b981;
-        --accent-mint: #34d399;
-        --accent-cyan: #06b6d4;
-        --accent-amber: #f59e0b;
-        --accent-sapphire: #38bdf8;
-        --text-primary: #f8fafc;
-        --text-secondary: #94a3b8;
-        --border-glass: rgba(16, 185, 129, 0.22);
-        --border-glass-bright: rgba(0, 255, 136, 0.45);
-        --glow-emerald: rgba(0, 255, 136, 0.25);
-    }
-
-    .stApp {
-        background-color: var(--bg-deep) !important;
-        background-image: 
-            radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.20) 0%, transparent 45%),
-            radial-gradient(circle at 85% 35%, rgba(6, 182, 212, 0.18) 0%, transparent 40%),
-            radial-gradient(circle at 50% 85%, rgba(2, 44, 34, 0.45) 0%, transparent 55%),
-            radial-gradient(circle at 90% 90%, rgba(245, 158, 11, 0.10) 0%, transparent 35%) !important;
-        background-attachment: fixed !important;
-        color: var(--text-primary) !important;
-        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important;
-    }
-
-    .stApp::before {
-        content: "";
-        position: fixed;
-        top: 0; left: 0; width: 100vw; height: 100vh;
-        background-image: 
-            linear-gradient(rgba(0, 255, 136, 0.035) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0, 255, 136, 0.035) 1px, transparent 1px);
-        background-size: 38px 38px;
-        pointer-events: none;
-        z-index: 0;
-    }
-
-    @keyframes radarPing {
-        0% { transform: scale(0.9); opacity: 0.9; }
-        50% { transform: scale(1.6); opacity: 0; }
-        100% { transform: scale(0.9); opacity: 0; }
-    }
-
-    .radar-beacon {
-        position: relative;
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        background: #00ff88;
-        border-radius: 50%;
-        box-shadow: 0 0 12px #00ff88;
-    }
-    .radar-beacon::after {
-        content: "";
-        position: absolute;
-        top: -5px; left: -5px; width: 20px; height: 20px;
-        border-radius: 50%;
-        border: 2px solid #00ff88;
-        animation: radarPing 2s cubic-bezier(0, 0.2, 0.8, 1) infinite;
-    }
-
-    /* Ambient slow-drifting environmental lighting */
-    @keyframes bgGlowPulse {
-        0% { filter: blur(35px); opacity: 0.45; transform: scale(0.96) translate(0, 0); }
-        50% { filter: blur(45px); opacity: 0.80; transform: scale(1.08) translate(15px, -10px); }
-        100% { filter: blur(35px); opacity: 0.45; transform: scale(0.96) translate(0, 0); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        *, ::before, ::after {
-            animation-duration: 0.01ms !important;
-            animation-iteration-count: 1 !important;
-            transition-duration: 0.01ms !important;
-        }
-    }
-
-    /* Typography Overrides */
-    h1, h2, h3, h4, h5, h6 {
-        color: #f8fafc !important;
-        font-weight: 700;
-        letter-spacing: -0.025em;
-    }
-
-    p, span, label {
-        color: #cbd5e1;
-    }
-
-    /* Header & 3D Brand Banner with Emerald/Cyan Dual-Light Bloom */
-    .brand-container-3d {
-        position: relative;
-        background: linear-gradient(135deg, #051410 0%, #0a241b 50%, #061813 100%);
-        border: 1px solid var(--border-glass);
-        border-top: 1px solid var(--border-glass-bright);
-        border-radius: 20px;
-        padding: 26px 36px;
-        margin-bottom: 24px;
-        box-shadow: 
-            0 24px 60px -15px rgba(0, 0, 0, 0.85),
-            0 0 35px rgba(0, 255, 136, 0.18),
-            inset 0 1px 1px rgba(255, 255, 255, 0.3);
-        overflow: hidden;
-        isolation: isolate;
-        transform: translateZ(0);
-    }
-
-    .brand-container-3d::before {
-        content: "";
-        position: absolute;
-        right: 2%;
-        top: -35%;
-        width: 380px;
-        height: 320px;
-        background: radial-gradient(circle, rgba(0, 255, 136, 0.32), rgba(6, 182, 212, 0.12) 60%, transparent 75%);
-        filter: blur(30px);
-        z-index: -1;
-        animation: bgGlowPulse 8s ease-in-out infinite;
-    }
-
-    .brand-container-3d::after {
-        content: "";
-        position: absolute;
-        left: 5%;
-        bottom: -45%;
-        width: 440px;
-        height: 280px;
-        background: radial-gradient(circle, rgba(16, 185, 129, 0.28), rgba(2, 44, 34, 0.4) 65%, transparent 75%);
-        filter: blur(32px);
-        z-index: -1;
-        animation: bgGlowPulse 10s ease-in-out infinite reverse;
-    }
-
-    .brand-header-flex {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-    }
-
-    .brand-title-3d {
-        font-size: 2.35rem;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-        margin: 0;
-        background: linear-gradient(135deg, #ffffff 25%, #34d399 70%, #00ff88 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        text-shadow: 0 4px 24px rgba(0, 255, 136, 0.35);
-    }
-
-    .brand-tagline-3d {
-        color: #34d399;
-        font-size: 1.05rem;
-        font-weight: 700;
-        margin-top: 5px;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-    }
-
-    .brand-sub-3d {
-        color: #94a3b8;
-        font-size: 0.9rem;
-        margin-top: 5px;
-    }
-
-    /* 3D Glass Pill Tag */
-    .pill-3d {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: linear-gradient(135deg, rgba(16, 185, 129, 0.25) 0%, rgba(6, 182, 212, 0.2) 100%);
-        border: 1px solid rgba(52, 211, 153, 0.45);
-        border-radius: 999px;
-        padding: 6px 16px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        color: #00ff88;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    }
-
-    /* 4D Temporal Dimension Pill & Badges */
-    .pill-4d {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: linear-gradient(135deg, rgba(0, 255, 136, 0.2) 0%, rgba(6, 182, 212, 0.25) 100%);
-        border: 1px solid rgba(0, 255, 136, 0.55);
-        border-radius: 999px;
-        padding: 6px 18px;
-        font-size: 0.78rem;
-        font-weight: 700;
-        color: #00ff88;
-        box-shadow: 0 0 20px rgba(0, 255, 136, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-    }
-
-    @keyframes pageFadeIn4D {
-        0% { opacity: 0; transform: perspective(1000px) translateY(10px); }
-        100% { opacity: 1; transform: perspective(1000px) translateY(0); }
-    }
-    .main .block-container {
-        animation: pageFadeIn4D 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    /* 3D Elevated Floating KPI Cards with Realistic Perspective */
-    @keyframes borderGlowPulse {
-        0%, 100% { border-color: rgba(16, 185, 129, 0.28); box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.85), 0 0 20px rgba(16, 185, 129, 0.15); }
-        50% { border-color: rgba(0, 255, 136, 0.55); box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.9), 0 0 30px rgba(0, 255, 136, 0.3); }
-    }
-
-    .kpi-card-3d {
-        background: var(--bg-card);
-        border: 1px solid var(--border-glass);
-        border-top: 1px solid var(--border-glass-bright);
-        border-radius: 20px;
-        padding: 24px 26px;
-        box-shadow: 
-            0 16px 36px -10px rgba(0, 0, 0, 0.85),
-            0 0 20px rgba(16, 185, 129, 0.15),
-            inset 0 1px 1px rgba(255, 255, 255, 0.2);
-        transition: all 0.38s cubic-bezier(0.16, 1, 0.3, 1);
-        transform: perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(0);
-        position: relative;
-        overflow: hidden;
-        animation: borderGlowPulse 6s ease-in-out infinite;
-    }
-
-    .kpi-card-3d::before {
-        content: "";
-        position: absolute;
-        top: 0; left: 0; right: 0; height: 3px;
-        background: linear-gradient(90deg, #10b981, #06b6d4, #00ff88);
-        opacity: 0.85;
-    }
-
-    .kpi-card-3d::after {
-        content: "";
-        position: absolute;
-        top: -60%; left: -60%; width: 220%; height: 220%;
-        background: linear-gradient(60deg, transparent 40%, rgba(0, 255, 136, 0.08) 50%, transparent 60%);
-        transform: rotate(30deg);
-        transition: all 0.7s ease;
-        opacity: 0;
-        pointer-events: none;
-    }
-
-    .kpi-card-3d:hover {
-        transform: perspective(1000px) translateY(-9px) rotateX(2.8deg) rotateY(-1.8deg) scale(1.03);
-        box-shadow: 
-            0 30px 62px -12px rgba(0, 0, 0, 0.95),
-            0 0 35px rgba(0, 255, 136, 0.35),
-            inset 0 1px 2px rgba(255, 255, 255, 0.4);
-        border-color: rgba(0, 255, 136, 0.8);
-    }
-
-    .kpi-card-3d:hover::after {
-        opacity: 1;
-        transform: rotate(30deg) translate(25%, 25%);
-    }
-
-    .kpi-title-3d {
-        font-size: 0.8rem;
-        font-weight: 700;
-        color: #94a3b8;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-    }
-
-    .kpi-value-3d {
-        font-size: 2.2rem;
-        font-weight: 800;
-        color: #ffffff;
-        margin-top: 6px;
-        letter-spacing: -0.025em;
-        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
-    }
-
-    .kpi-subtitle-3d {
-        font-size: 0.84rem;
-        font-weight: 600;
-        margin-top: 6px;
-        color: #34d399;
-    }
-
-    /* 3D Provenance Badges */
-    .badge-3d-measured {
-        background: linear-gradient(135deg, rgba(3, 105, 161, 0.35) 0%, rgba(2, 132, 199, 0.25) 100%);
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        color: #7dd3fc;
-        padding: 5px 12px;
-        border-radius: 8px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-
-    .badge-3d-calculated {
-        background: linear-gradient(135deg, rgba(21, 128, 61, 0.35) 0%, rgba(34, 197, 94, 0.25) 100%);
-        border: 1px solid rgba(74, 222, 128, 0.5);
-        color: #86efac;
-        padding: 5px 12px;
-        border-radius: 8px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-
-    .badge-3d-imputed {
-        background: linear-gradient(135deg, rgba(180, 83, 9, 0.35) 0%, rgba(245, 158, 11, 0.25) 100%);
-        border: 1px solid rgba(251, 191, 36, 0.5);
-        color: #fde047;
-        padding: 5px 12px;
-        border-radius: 8px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-
-    .badge-3d-forecast {
-        background: linear-gradient(135deg, rgba(126, 34, 206, 0.35) 0%, rgba(168, 85, 247, 0.25) 100%);
-        border: 1px solid rgba(192, 132, 252, 0.5);
-        color: #e9d5ff;
-        padding: 5px 12px;
-        border-radius: 8px;
-        font-size: 0.75rem;
-        font-weight: 700;
-        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-
-    /* 3D Grounded Evidence Panel */
-    .evidence-box-3d {
-        background: linear-gradient(135deg, rgba(6, 20, 16, 0.92) 0%, rgba(4, 14, 11, 0.96) 100%);
-        border: 1px solid var(--border-glass);
-        border-left: 4px solid var(--accent-neon);
-        border-radius: 14px;
-        padding: 18px 22px;
-        margin-top: 14px;
-        font-size: 0.88rem;
-        box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-    }
-
-    /* Streamlit Native UI Dark/Glass Enhancements */
-    [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #030712 0%, #061512 50%, #020b08 100%) !important;
-        border-right: 1px solid rgba(16, 185, 129, 0.22) !important;
-        box-shadow: 4px 0 30px rgba(0, 0, 0, 0.6) !important;
-    }
-
-    [data-testid="stSidebarNav"] {
-        padding-top: 1rem;
-    }
-
-    /* Radio buttons in sidebar styled like 3D interactive pills */
-    .stRadio [role="radiogroup"] {
-        gap: 8px;
-    }
-
-    .stRadio label {
-        background: rgba(255, 255, 255, 0.02);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        border-radius: 12px;
-        padding: 9px 16px !important;
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    .stRadio label:hover {
-        background: rgba(16, 185, 129, 0.15);
-        border-color: rgba(52, 211, 153, 0.45);
-        transform: translateX(5px);
-        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.2);
-    }
-
-    /* Inputs, Selectboxes & Buttons */
-    div[data-baseweb="select"] > div,
-    input[type="text"],
-    input[type="number"],
-    .stTextInput > div > div {
-        background-color: rgba(6, 20, 16, 0.85) !important;
-        border: 1px solid var(--border-glass) !important;
-        border-radius: 12px !important;
-        color: #f8fafc !important;
-        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4) !important;
-        transition: all 0.2s ease !important;
-    }
-
-    div[data-baseweb="select"] > div:focus-within,
-    input[type="text"]:focus,
-    input[type="number"]:focus,
-    .stTextInput > div > div:focus-within {
-        border-color: var(--accent-neon) !important;
-        box-shadow: 0 0 0 2px rgba(0, 255, 136, 0.25) !important;
-    }
-
-    .stButton > button {
-        background: linear-gradient(135deg, #064e3b 0%, #022c22 100%) !important;
-        color: #f8fafc !important;
-        border: 1px solid rgba(52, 211, 153, 0.4) !important;
-        border-top: 1px solid rgba(0, 255, 136, 0.6) !important;
-        border-radius: 12px !important;
-        font-weight: 700 !important;
-        padding: 9px 20px !important;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    }
-
-    .stButton > button:hover {
-        transform: translateY(-2px) scale(1.02) !important;
-        border-color: #00ff88 !important;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.8), 0 0 25px rgba(0, 255, 136, 0.4) !important;
-    }
-
-    /* Metric Cards */
-    div[data-testid="stMetric"] {
-        background: var(--bg-card);
-        border: 1px solid var(--border-glass);
-        border-top: 1px solid var(--border-glass-bright);
-        border-radius: 16px;
-        padding: 18px 22px;
-        box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.7), 0 0 15px rgba(16, 185, 129, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-        transition: all 0.3s ease;
-    }
-
-    div[data-testid="stMetric"]:hover {
-        transform: translateY(-3px);
-        border-color: rgba(52, 211, 153, 0.5);
-        box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.8), 0 0 20px rgba(0, 255, 136, 0.2);
-    }
-
-    /* Dataframe 3D Frame */
-    [data-testid="stDataFrame"] {
-        border: 1px solid var(--border-glass);
-        border-radius: 16px;
-        overflow: hidden;
-        box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.75), 0 0 15px rgba(16, 185, 129, 0.08);
-    }
-
-    /* Chat Bubbles */
-    .chat-bubble-user {
-        background: linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.85) 100%);
-        border: 1px solid rgba(59, 130, 246, 0.3);
-        border-radius: 16px 16px 4px 16px;
-        padding: 14px 18px;
-        margin-bottom: 12px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    }
-
-    .chat-bubble-assistant {
-        background: linear-gradient(135deg, rgba(6, 26, 20, 0.92) 0%, rgba(2, 18, 14, 0.96) 100%);
-        border: 1px solid rgba(16, 185, 129, 0.35);
-        border-left: 4px solid #00ff88;
-        border-radius: 16px 16px 16px 4px;
-        padding: 18px 22px;
-        margin-bottom: 14px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(16, 185, 129, 0.15);
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+inject_css_file("styles/main.css")
 
 # Plotly 3D Dark Template Helper with 3D Scene Support
 def apply_3d_chart_theme(fig, height=380):
@@ -696,20 +238,42 @@ def render_geospatial_flow_map(df_shipments: pd.DataFrame, projection: str = "or
 
     if cities_to_plot:
         city_names, lats, lons, provs = zip(*cities_to_plot)
-        hover_texts = [f"<b>Hub:</b> {c}<br><b>Status:</b> {p}<br><b>Coordinates:</b> ({la:.2f}, {lo:.2f})" for c, la, lo, p in zip(city_names, lats, lons, provs)]
+        label_positions = {
+            "Delhi": "top center",
+            "Mumbai": "middle left",
+            "Pune": "bottom left",
+            "Hyderabad": "middle right",
+            "Chennai": "bottom right",
+            "Bengaluru": "bottom center",
+            "Kolkata": "top right",
+            "London": "top left",
+            "Berlin": "top right",
+            "Dubai": "bottom left",
+            "Singapore": "bottom right",
+            "Shanghai": "top left",
+            "Tokyo": "top right",
+            "Sydney": "bottom right",
+            "Los Angeles": "middle left",
+            "Toronto": "top center",
+        }
+        text_positions = [label_positions.get(c, "top center") for c in city_names]
+        hover_texts = [
+            f"<b>Hub:</b> {c}<br><b>Status:</b> {p}<br><b>Coordinates:</b> ({la:.2f}, {lo:.2f})"
+            for c, la, lo, p in zip(city_names, lats, lons, provs)
+        ]
         fig.add_trace(
             go.Scattergeo(
                 lon=lons,
                 lat=lats,
                 mode="markers+text",
                 text=city_names,
-                textposition="top center",
+                textposition=text_positions,
                 textfont=dict(color="#f8fafc", size=10, family="Plus Jakarta Sans"),
                 marker=dict(
                     size=8,
                     color="#00ff88",
                     symbol="circle",
-                    line=dict(width=2, color="#030712"),
+                    line=dict(width=1.8, color="#030712"),
                 ),
                 hoverinfo="text",
                 hovertext=hover_texts,
@@ -717,30 +281,37 @@ def render_geospatial_flow_map(df_shipments: pd.DataFrame, projection: str = "or
             )
         )
 
-    fig.update_layout(
-        geo=dict(
-            scope="world",
-            projection=dict(
-                type="orthographic" if projection == "orthographic" else "natural earth",
-                scale=0.95 if projection == "orthographic" else 1.0,
-            ),
-            center=dict(lon=25, lat=20),
-            lataxis=dict(range=[-90, 90]),
-            lonaxis=dict(range=[-180, 180]),
-            domain=dict(x=[0.0, 1.0], y=[0.0, 1.0]),
-            showland=True,
-            landcolor="#071b14",
-            showocean=True,
-            oceancolor="#020806",
-            showcoastlines=True,
-            coastlinecolor="rgba(0, 255, 136, 0.45)",
-            showcountries=True,
-            countrycolor="rgba(16, 185, 129, 0.22)",
-            showframe=True,
-            framecolor="rgba(0, 255, 136, 0.35)",
-            framewidth=1.5,
-            bgcolor="rgba(0,0,0,0)",
+    is_globe = projection == "orthographic"
+    geo_config = dict(
+        scope="world",
+        projection=dict(
+            type="orthographic" if is_globe else "natural earth",
+            scale=1.02 if is_globe else 1.0,
+            **({"rotation": dict(lon=55, lat=20, roll=0)} if is_globe else {}),
         ),
+        showland=True,
+        landcolor="#0b2b20",
+        showocean=True,
+        oceancolor="#03161a",
+        showlakes=True,
+        lakecolor="#03161a",
+        showcoastlines=True,
+        coastlinecolor="rgba(52, 211, 153, 0.72)",
+        coastlinewidth=1.1,
+        showcountries=True,
+        countrycolor="rgba(16, 185, 129, 0.28)",
+        countrywidth=0.7,
+        showframe=not is_globe,
+        framecolor="rgba(0, 255, 136, 0.35)",
+        framewidth=1.5,
+        bgcolor="rgba(0,0,0,0)",
+    )
+    if not is_globe:
+        geo_config["lataxis"] = dict(range=[-60, 85])
+        geo_config["lonaxis"] = dict(range=[-180, 180])
+
+    fig.update_layout(
+        geo=geo_config,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         legend=dict(
@@ -750,10 +321,10 @@ def render_geospatial_flow_map(df_shipments: pd.DataFrame, projection: str = "or
             xanchor="center",
             x=0.5,
             font=dict(color="#e2e8f0", size=12),
-            bgcolor="rgba(6, 20, 16, 0.55)",
+            bgcolor="rgba(6, 20, 16, 0.65)",
         ),
-        margin=dict(l=12, r=12, t=48, b=12),
-        height=600,
+        margin=dict(l=12, r=12, t=56, b=16),
+        height=620,
     )
     return fig
 
@@ -761,295 +332,22 @@ def render_geospatial_flow_map(df_shipments: pd.DataFrame, projection: str = "or
 # -------------------------------------------------------------
 # 1.5 Authentication Gate & RBAC State (Keylight Sign-In)
 # -------------------------------------------------------------
-if st.query_params.get("auth") == "true":
-    st.session_state.authenticated = True
-    if "auth_user" not in st.session_state or not st.session_state.auth_user:
-        st.session_state.auth_user = "harsh@carbonwise.ai (Verified)"
-
-if "authenticated" not in st.session_state:
-    st.session_state.authenticated = True
-if "auth_user" not in st.session_state or not st.session_state.auth_user:
-    st.session_state.auth_user = "harsh@carbonwise.ai (Verified Admin)"
-if "user_role" not in st.session_state:
-    st.session_state.user_role = "Logistics Planner"
+init_auth_session()
 
 if not st.session_state.authenticated:
-    st.markdown(
-        """
-        <div style="text-align: center; margin: 10px 0 25px;">
-            <span class="pill-3d">🔐 Enterprise Security Gate</span>
-            <h1 style="font-size: 2.2rem; font-weight: 800; color: #f8fafc; margin: 10px 0 4px; letter-spacing: -0.02em;">
-                CARBONWISE Enterprise Authentication
-            </h1>
-            <p style="font-size: 0.95rem; color: #94a3b8; margin: 0;">
-                Please sign in to access Scope 3 Carbon Analytics, ML Models, and the AI Assistant.
-            </p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    col_brand, col_form = st.columns([1.1, 1.25], gap="large")
-
-    with col_brand:
-        st.markdown(
-            """
-            <div style="
-                background: #0b0a1f url('https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/d889cba6-535c-450f-9b74-7270c0e01e9a.webp') center / cover no-repeat;
-                border-radius: 20px;
-                padding: 40px 32px;
-                min-height: 560px;
-                display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-                position: relative;
-                overflow: hidden;
-                box-shadow: 0 24px 50px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.2);
-            ">
-                <div style="z-index: 2;">
-                    <div style="display:flex; align-items:center; gap:12px; margin-bottom:28px;">
-                        <div style="width:40px; height:40px; border-radius:12px; background:#fff; display:grid; place-items:center; box-shadow:0 8px 16px rgba(0,0,0,0.3);">
-                            <svg viewBox="0 0 24 24" fill="none" style="width:22px; height:22px;"><circle cx="12" cy="9.5" r="5" stroke="#030712" stroke-width="2.6"/><rect x="10.7" y="13" width="2.6" height="8" rx="1.3" fill="#030712"/></svg>
-                        </div>
-                        <span style="font-size:1.5rem; font-weight:700; color:#fff; letter-spacing:-0.03em;">keylight.</span>
-                    </div>
-                    <h2 style="font-size:1.9rem; font-weight:700; color:#e5e6ee; line-height:1.2; margin:0 0 14px; letter-spacing:-0.02em;">Unlock calmly.<br>Grow without worry.</h2>
-                    <p style="font-size:0.95rem; color:rgba(255,255,255,0.7); line-height:1.55; margin:0;">Sign in with a glance, not a guess. Made to keep every sustainability and procurement team in flow while each account stays sealed.</p>
-                </div>
-                
-                <div style="
-                    background: rgba(11,8,19,0.58);
-                    border: 1px solid rgba(255,255,255,0.12);
-                    backdrop-filter: blur(16px);
-                    -webkit-backdrop-filter: blur(16px);
-                    border-radius: 16px;
-                    padding: 18px 22px;
-                    margin: 30px 0 20px;
-                    z-index: 2;
-                ">
-                    <p style="font-size:0.88rem; color:rgba(255,255,255,0.92); margin:0 0 12px; font-style:italic; line-height:1.45;">"Passkeys rolled out in one single afternoon. Our support queue for lost passwords simply went quiet."</p>
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <div>
-                            <div style="font-size:0.84rem; font-weight:700; color:#fff;">Nora Lindqvist</div>
-                            <div style="font-size:0.75rem; color:rgba(255,255,255,0.55);">Co-founder, Tidewater</div>
-                        </div>
-                        <div style="width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg,#f6b6a0,#8d6ab8); display:grid; place-items:center; font-size:0.75rem; font-weight:700; color:#fff;">NL</div>
-                    </div>
-                </div>
-
-                <div style="z-index: 2;">
-                    <div style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.08em; color:rgba(255,255,255,0.45); margin-bottom:8px;">Relied on by teams that build</div>
-                    <div style="font-size:0.85rem; font-weight:600; color:rgba(255,255,255,0.65); display:flex; gap:16px;">
-                        <span>Vercel</span> • <span>Linear</span> • <span>Raycast</span> • <span>Supabase</span>
-                    </div>
-                    <div style="font-size:0.76rem; color:rgba(255,255,255,0.4); margin-top:16px;">
-                        © 2026 Keylight, Inc. Integrated with SAP HANA Cloud & CARBONWISE.
-                    </div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with col_form:
-        st.markdown(
-            """
-            <div style="padding: 10px 10px 0;">
-                <h1 style="font-size:2.1rem; font-weight:700; color:#f8fafc; margin:0 0 4px; letter-spacing:-0.02em;">Hello again!</h1>
-                <p style="font-size:1rem; color:#94a3b8; margin:0 0 22px;">Sign in to carry on to your Carbon Analytics workspace.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        if st.button("🔑 Unlock using a passkey  •  [Most secure]", use_container_width=True, key="login_passkey_btn"):
-            st.session_state.authenticated = True
-            st.session_state.auth_user = "harsh@carbonwise.ai (Passkey Verified)"
-            st.toast("Passkey biometric authentication successful! Welcome back, Harsh.", icon="🔐")
-            st.rerun()
-
-        st.markdown(
-            """
-            <div style="display:flex; align-items:center; gap:16px; margin:22px 0 16px;">
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-                <span style="font-size:0.85rem; color:#94a3b8; font-weight:500;">Or use your password</span>
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        with st.form("keylight_gate_form"):
-            login_identity = st.text_input("Email or username", value="harsh@carbonwise.ai", placeholder="Enter your email or username")
-            login_password = st.text_input("Password", type="password", value="••••••••••••", placeholder="Enter your password")
-            col_rem, col_forgot = st.columns([1, 1])
-            with col_rem:
-                remember_me = st.checkbox("Remember me", value=True)
-            with col_forgot:
-                st.markdown("<div style='text-align:right; font-size:0.85rem; padding-top:6px;'><a href='#' style='color:#79d6a3; text-decoration:none;'>Forgot your key?</a></div>", unsafe_allow_html=True)
-            submitted = st.form_submit_button("Sign in", use_container_width=True)
-
-            if submitted:
-                if login_identity.strip():
-                    st.session_state.authenticated = True
-                    st.session_state.auth_user = login_identity.strip()
-                    st.toast(f"Welcome back, {login_identity.strip()}!", icon="✅")
-                    st.rerun()
-                else:
-                    st.error("Please enter a valid email or username.")
-
-        st.markdown(
-            """
-            <div style="display:flex; align-items:center; gap:16px; margin:20px 0 16px;">
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-                <span style="font-size:0.85rem; color:#94a3b8; font-weight:500;">Or continue with</span>
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        col_p1, col_p2, col_p3 = st.columns(3)
-        with col_p1:
-            if st.button("🌐 Google", use_container_width=True, key="login_google_btn"):
-                st.session_state.authenticated = True
-                st.session_state.auth_user = "harsh.google@carbonwise.ai"
-                st.toast("Authenticated via Google OAuth", icon="🌐")
-                st.rerun()
-        with col_p2:
-            if st.button("🍎 Apple", use_container_width=True, key="login_apple_btn"):
-                st.session_state.authenticated = True
-                st.session_state.auth_user = "harsh.apple@carbonwise.ai"
-                st.toast("Authenticated via Apple ID", icon="🍎")
-                st.rerun()
-        with col_p3:
-            if st.button("🐙 GitHub", use_container_width=True, key="login_github_btn"):
-                st.session_state.authenticated = True
-                st.session_state.auth_user = "harsh-dev (GitHub)"
-                st.toast("Authenticated via GitHub", icon="🐙")
-                st.rerun()
-
-        st.markdown(
-            """
-            <div style="text-align:center; margin-top:24px; font-size:0.85rem; color:#94a3b8;">
-                No Keylight space yet? <a href="#" style="color:#79d6a3; font-weight:600; text-decoration:none;">Open a free space</a>
-            </div>
-            <div style="text-align:center; margin-top:16px; font-size:0.8rem; color:#64748b;">
-                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Terms</a>
-                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Privacy</a>
-                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Support</a>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    # Completely stop execution so Home Dashboard and sidebar are NOT rendered until signed in!
-    st.stop()
+    render_auth_gate()
 
 
 # -------------------------------------------------------------
 # 2. 3D Interactive Hologram Header & Hero Banner
 # -------------------------------------------------------------
+hero_3d_css = load_css_text("styles/hero_3d.css")
 hero_3d_html = """
 <!DOCTYPE html>
 <html>
 <head>
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body {
-    background: transparent;
-    overflow: hidden;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  }
-  .hero-container {
-    position: relative;
-    width: 100%;
-    height: 220px;
-    border-radius: 18px;
-    background: linear-gradient(135deg, rgba(3, 15, 11, 0.95) 0%, rgba(6, 26, 20, 0.9) 50%, rgba(2, 10, 8, 0.98) 100%);
-    border: 1px solid rgba(0, 255, 136, 0.35);
-    border-top: 1px solid rgba(0, 255, 136, 0.6);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 255, 136, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.2);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 22px 32px;
-    overflow: hidden;
-  }
-  .hero-left {
-    z-index: 2;
-    max-width: 62%;
-  }
-  .hero-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: rgba(0, 255, 136, 0.12);
-    border: 1px solid rgba(0, 255, 136, 0.5);
-    border-radius: 999px;
-    padding: 4px 14px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #00ff88;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    box-shadow: 0 0 15px rgba(0, 255, 136, 0.2);
-    margin-bottom: 8px;
-  }
-  .beacon-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #00ff88;
-    box-shadow: 0 0 10px #00ff88;
-    animation: pDot 1.6s infinite ease-in-out;
-  }
-  @keyframes pDot {
-    0%, 100% { transform: scale(0.8); opacity: 0.6; }
-    50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 14px #00ff88; }
-  }
-  .hero-title {
-    font-size: 2.15rem;
-    font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: -0.03em;
-    background: linear-gradient(135deg, #ffffff 30%, #34d399 70%, #00ff88 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin-bottom: 4px;
-    text-shadow: 0 4px 20px rgba(0, 255, 136, 0.25);
-  }
-  .hero-sub {
-    font-size: 0.85rem;
-    color: #94a3b8;
-    line-height: 1.4;
-    margin-bottom: 12px;
-  }
-  .hero-hud {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .hud-tag {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: #cbd5e1;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 6px;
-    padding: 3px 8px;
-  }
-  .hud-tag b { color: #00ff88; }
-  #canvas3d {
-    position: absolute;
-    right: 15px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 290px;
-    height: 210px;
-    cursor: grab;
-    z-index: 1;
-  }
+__HERO_3D_CSS__
 </style>
 </head>
 <body>
@@ -1235,7 +533,7 @@ hero_3d_html = """
 </body>
 </html>
 """
-components.html(hero_3d_html, height=230)
+components.html(hero_3d_html.replace("__HERO_3D_CSS__", hero_3d_css), height=230)
 
 # -------------------------------------------------------------
 # 3. Sidebar Navigation (Enterprise AI & Sustainability Suite)
@@ -1246,16 +544,36 @@ anomaly_nav_label = f"🚨 AI Anomaly Center ({unread_alerts})" if unread_alerts
 if unread_alerts > 0:
     st.sidebar.markdown(
         f"""
-        <div style="background:rgba(239, 68, 68, 0.16); border:1px solid rgba(239, 68, 68, 0.45); border-radius:10px; padding:10px 14px; margin-bottom:12px;">
-            <div style="color:#f87171; font-weight:700; font-size:0.85rem;">⚠️ {unread_alerts} Active Emission Alert(s)</div>
-            <div style="color:#cbd5e1; font-size:0.75rem;">High-emission shipment anomalies detected in audit.</div>
+        <div class="sidebar-alert-box">
+            <div class="sidebar-alert-title">⚠️ {unread_alerts} Active Emission Alert(s)</div>
+            <div class="sidebar-alert-desc">High-emission shipment anomalies detected in audit.</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+st.sidebar.markdown("### 🎭 Role-Based Access")
+assigned_role = normalize_role(st.session_state.get("auth_role", "Planner"))
+if assigned_role == "Admin":
+    active_saved = normalize_role(st.session_state.get("user_role", "Admin"))
+    current_role = st.sidebar.selectbox(
+        "Active Dashboard Role:",
+        VALID_ROLES,
+        index=VALID_ROLES.index(active_saved) if active_saved in VALID_ROLES else 2,
+        key="role_select_box",
+    )
+    st.session_state.user_role = current_role
+else:
+    current_role = assigned_role
+    st.session_state.user_role = current_role
+    st.sidebar.info(f"**Identified Role:** `{current_role}`")
+
+active_policy = get_role_policy(current_role)
+st.sidebar.caption(f"**{active_policy['dashboard_title']}** • {active_policy['badge']}")
+
+st.sidebar.markdown("---")
 st.sidebar.markdown("### 🧭 Navigation")
-nav_list = [
+all_nav_items = [
     "Home Dashboard",
     "Shipment Management",
     anomaly_nav_label,
@@ -1268,54 +586,57 @@ nav_list = [
     "Alternative Recommendations",
     "ESG Reports & Data Health",
     "Chat History & Reports",
-    "Sign In / Keylight Access",
+    "My Profile",
+    "Account & Security",
 ]
+allowed_screens = active_policy.get("allowed_screens")
+if allowed_screens is None:
+    nav_list = all_nav_items
+else:
+    allowed_set = set(allowed_screens)
+    nav_list = [
+        item for item in all_nav_items
+        if item in allowed_set or (item.startswith("🚨 AI Anomaly Center") and "AI Anomaly Center" in allowed_set)
+    ]
+
 query_target = st.query_params.get("screen")
+if query_target == "Sign In / Keylight Access":
+    query_target = "Account & Security"
+elif query_target == "Profile":
+    query_target = "My Profile"
 default_nav_idx = 0
 if query_target and query_target in nav_list:
     default_nav_idx = nav_list.index(query_target)
+
+if "main_nav_choice" in st.session_state and st.session_state.main_nav_choice not in nav_list:
+    st.session_state.main_nav_choice = nav_list[default_nav_idx]
 
 nav_choice = st.sidebar.radio(
     "Navigation Menu",
     nav_list,
     index=default_nav_idx,
     label_visibility="collapsed",
+    key="main_nav_choice",
 )
+
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 👤 User Profile")
+if "auth_user" in st.session_state and st.session_state.auth_user:
+    render_sidebar_profile_card()
+else:
+    st.sidebar.markdown("**Account:** `Guest (Demo Access)`")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("### 🏢 Platform Status")
 db_status = "SAP HANA Cloud (Live)" if db.is_hana() else "Local Database (SQLite Fallback)"
 st.sidebar.info(f"**Database:** {db_status}")
-if "auth_user" in st.session_state and st.session_state.auth_user:
-    st.sidebar.success(f"**User:** `{st.session_state.auth_user}`")
-    if st.sidebar.button("🚪 Sign Out", use_container_width=True, key="sidebar_signout_btn"):
-        st.session_state.authenticated = False
-        st.session_state.auth_user = None
-        st.rerun()
-else:
-    st.sidebar.markdown("**Account:** `Guest (Demo Access)`")
 
-st.sidebar.markdown("---")
-st.sidebar.markdown("### 🎭 Active Persona (RBAC)")
-current_role = st.sidebar.selectbox(
-    "Select Operating Role:",
-    ["Logistics Planner", "Sustainability Auditor", "Platform Admin"],
-    index=0 if st.session_state.get("user_role") == "Logistics Planner" else (1 if st.session_state.get("user_role") == "Sustainability Auditor" else 2),
-    key="role_select_box"
-)
-st.session_state.user_role = current_role
-role_badges = {
-    "Logistics Planner": "📦 Logistics Optimization",
-    "Sustainability Auditor": "📋 Scope 3 ESG Assurance",
-    "Platform Admin": "⚡ MLOps & System Ops",
-}
-st.sidebar.caption(f"Privilege: **{role_badges.get(current_role, '')}**")
 st.sidebar.caption(f"Refreshed: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
-    <div style="font-size:0.78rem; color:#94a3b8; background:rgba(255,255,255,0.03); padding:10px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.06);">
+    <div class="sidebar-note-box">
     <b>Equal Team Split:</b><br>
     • <b>Member 1:</b> Data & Carbon Tracking<br>
     • <b>Member 2:</b> ML, RAG & AI Experience
@@ -1329,8 +650,8 @@ st.sidebar.markdown(
 # SCREEN 1: HOME DASHBOARD (Member 1)
 # =============================================================
 if nav_choice == "Home Dashboard":
-    st.subheader("📊 Executive Carbon Dashboard")
-    st.caption("High-level visibility into shipment activity, carbon footprint, and primary emission drivers.")
+    st.subheader(f"📊 {active_policy['dashboard_title']}")
+    st.caption(f"{active_policy['badge']} — {active_policy['summary']}")
 
     hotspots = get_hotspots(top_n=5)
     by_mode = get_emissions_by_mode()
@@ -1347,9 +668,9 @@ if nav_choice == "Home Dashboard":
 
     st.markdown(
         """
-        <div style="display:flex; align-items:center; gap:10px; margin-bottom:18px;">
-            <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#00ff88; box-shadow:0 0 12px #00ff88;"></span>
-            <span style="font-size:0.82rem; font-weight:700; color:#00ff88; letter-spacing:0.05em; text-transform:uppercase;">
+        <div class="telemetry-status-row">
+            <span class="telemetry-dot"></span>
+            <span class="telemetry-label">
                 Active Scope 3 Telemetry • GLEC v2.0 & ISO 14083 Compliant
             </span>
         </div>
@@ -1361,13 +682,13 @@ if nav_choice == "Home Dashboard":
     with col1:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color: #00ff88;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="kpi-card-3d kpi-card-3d--neon">
+                <div class="kpi-header-row">
                     <div class="kpi-title-3d">Total Shipments</div>
-                    <span style="background:rgba(0,255,136,0.15); border:1px solid rgba(0,255,136,0.45); border-radius:10px; padding:4px 10px; font-size:1.1rem; box-shadow:0 0 15px rgba(0,255,136,0.25);">📦</span>
+                    <span class="kpi-icon-badge kpi-icon-badge--neon">📦</span>
                 </div>
-                <div class="kpi-value-3d" style="color:#00ff88;">{total_shipments:,}</div>
-                <div class="kpi-subtitle-3d" style="color:#34d399;">Scope 3 Inbound Freight</div>
+                <div class="kpi-value-3d kpi-value-3d--neon">{total_shipments:,}</div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--mint">Scope 3 Inbound Freight</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1376,16 +697,16 @@ if nav_choice == "Home Dashboard":
         total_tonnes = hotspots["total_emissions_kg"] / 1000.0
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color: #38bdf8;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="kpi-card-3d kpi-card-3d--sapphire">
+                <div class="kpi-header-row">
                     <div class="kpi-title-3d">Total Carbon Footprint</div>
-                    <span style="display:flex; align-items:center; gap:6px;">
+                    <span class="kpi-icon-group">
                         <span class="radar-beacon"></span>
-                        <span style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.45); border-radius:10px; padding:4px 10px; font-size:1.1rem; box-shadow:0 0 15px rgba(56,189,248,0.25);">🌍</span>
+                        <span class="kpi-icon-badge kpi-icon-badge--sapphire">🌍</span>
                     </span>
                 </div>
-                <div class="kpi-value-3d" style="color:#38bdf8;">{total_tonnes:,.1f} <span style="font-size:1.1rem; color:#94a3b8;">t CO2e</span></div>
-                <div class="kpi-subtitle-3d" style="color:#38bdf8;">Verified Factor Protocol</div>
+                <div class="kpi-value-3d kpi-value-3d--sapphire">{total_tonnes:,.1f} <span class="kpi-unit-sm">t CO2e</span></div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--sapphire">Verified Factor Protocol</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1393,13 +714,13 @@ if nav_choice == "Home Dashboard":
     with col3:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color: #34d399;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="kpi-card-3d kpi-card-3d--mint">
+                <div class="kpi-header-row">
                     <div class="kpi-title-3d">Active Suppliers</div>
-                    <span style="background:rgba(52,211,153,0.15); border:1px solid rgba(52,211,153,0.45); border-radius:10px; padding:4px 10px; font-size:1.1rem; box-shadow:0 0 15px rgba(52,211,153,0.25);">🏭</span>
+                    <span class="kpi-icon-badge kpi-icon-badge--mint">🏭</span>
                 </div>
-                <div class="kpi-value-3d" style="color:#34d399;">{len(by_supplier)}</div>
-                <div class="kpi-subtitle-3d" style="color:#34d399;">Tier-1 Sourcing Network</div>
+                <div class="kpi-value-3d kpi-value-3d--mint">{len(by_supplier)}</div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--mint">Tier-1 Sourcing Network</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1407,13 +728,13 @@ if nav_choice == "Home Dashboard":
     with col4:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color: #f59e0b;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="kpi-card-3d kpi-card-3d--amber">
+                <div class="kpi-header-row">
                     <div class="kpi-title-3d">Missing-Data Recovery</div>
-                    <span style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.45); border-radius:10px; padding:4px 10px; font-size:1.1rem; box-shadow:0 0 15px rgba(245,158,11,0.25);">⚡</span>
+                    <span class="kpi-icon-badge kpi-icon-badge--amber">⚡</span>
                 </div>
-                <div class="kpi-value-3d" style="color:#f59e0b;">{missing_count}</div>
-                <div class="kpi-subtitle-3d" style="color:#f59e0b;">Auto-Filled via RF Imputer</div>
+                <div class="kpi-value-3d kpi-value-3d--amber">{missing_count}</div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--amber">Auto-Filled via RF Imputer</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1493,9 +814,9 @@ if nav_choice == "Home Dashboard":
     with col_tt2:
         st.markdown(
             f"""
-            <div style="background:rgba(0,255,136,0.08); border:1px solid rgba(0,255,136,0.35); border-radius:12px; padding:10px 14px; margin-top:22px;">
-                <div style="font-size:0.75rem; color:#94a3b8; text-transform:uppercase; font-weight:700;">Active Temporal Slice</div>
-                <div style="font-size:0.95rem; color:#00ff88; font-weight:800;">{chosen_epoch.split(' ')[1]} {chosen_epoch.split(' ')[2] if len(chosen_epoch.split(' ')) > 2 else ''}</div>
+            <div class="temporal-slice-card">
+                <div class="temporal-slice-label">Active Temporal Slice</div>
+                <div class="temporal-slice-value">{chosen_epoch.split(' ')[1]} {chosen_epoch.split(' ')[2] if len(chosen_epoch.split(' ')) > 2 else ''}</div>
             </div>
             """,
             unsafe_allow_html=True
@@ -1551,10 +872,10 @@ if nav_choice == "Home Dashboard":
     with t_k1:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color:#00ff88;">
+            <div class="kpi-card-3d kpi-card-3d--neon">
                 <div class="kpi-title-3d">Epoch Footprint</div>
-                <div class="kpi-value-3d" style="color:#00ff88;">{epoch_total_tonnes:,.1f} <span style="font-size:1.1rem; color:#94a3b8;">t</span></div>
-                <div class="kpi-subtitle-3d" style="color:#34d399;">Selected Time Window</div>
+                <div class="kpi-value-3d kpi-value-3d--neon">{epoch_total_tonnes:,.1f} <span class="kpi-unit-sm">t</span></div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--mint">Selected Time Window</div>
             </div>
             """,
             unsafe_allow_html=True
@@ -1562,10 +883,10 @@ if nav_choice == "Home Dashboard":
     with t_k2:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color:#38bdf8;">
+            <div class="kpi-card-3d kpi-card-3d--sapphire">
                 <div class="kpi-title-3d">Mean Carbon Intensity</div>
-                <div class="kpi-value-3d" style="color:#38bdf8;">{epoch_intensity:,.1f} <span style="font-size:1rem; color:#94a3b8;">g/t-km</span></div>
-                <div class="kpi-subtitle-3d" style="color:#38bdf8;">Scope 3 Inbound Freight</div>
+                <div class="kpi-value-3d kpi-value-3d--sapphire">{epoch_intensity:,.1f} <span class="kpi-unit-md">g/t-km</span></div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--sapphire">Scope 3 Inbound Freight</div>
             </div>
             """,
             unsafe_allow_html=True
@@ -1573,10 +894,10 @@ if nav_choice == "Home Dashboard":
     with t_k3:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color:#34d399;">
+            <div class="kpi-card-3d kpi-card-3d--mint">
                 <div class="kpi-title-3d">Clean Mode Ratio</div>
-                <div class="kpi-value-3d" style="color:#34d399;">{epoch_clean_ratio:.1f}%</div>
-                <div class="kpi-subtitle-3d" style="color:#34d399;">Rail & Sea Electrification</div>
+                <div class="kpi-value-3d kpi-value-3d--mint">{epoch_clean_ratio:.1f}%</div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--mint">Rail & Sea Electrification</div>
             </div>
             """,
             unsafe_allow_html=True
@@ -1584,10 +905,10 @@ if nav_choice == "Home Dashboard":
     with t_k4:
         st.markdown(
             f"""
-            <div class="kpi-card-3d" style="border-top-color:#f59e0b;">
+            <div class="kpi-card-3d kpi-card-3d--amber">
                 <div class="kpi-title-3d">Corridor Shipments</div>
-                <div class="kpi-value-3d" style="color:#f59e0b;">{epoch_shipments:,}</div>
-                <div class="kpi-subtitle-3d" style="color:#f59e0b;">Tracked Freight Legs</div>
+                <div class="kpi-value-3d kpi-value-3d--amber">{epoch_shipments:,}</div>
+                <div class="kpi-subtitle-3d kpi-subtitle-3d--amber">Tracked Freight Legs</div>
             </div>
             """,
             unsafe_allow_html=True
@@ -1676,7 +997,7 @@ if nav_choice == "Home Dashboard":
     proj_mode = "orthographic" if "Globe" in globe_proj else "natural earth"
     fig_map = render_geospatial_flow_map(df_all_ship, projection=proj_mode, selected_mode=globe_mode)
     if fig_map:
-        st.plotly_chart(fig_map, use_container_width=True)
+        st.plotly_chart(fig_map, use_container_width=True, config={"displayModeBar": True, "scrollZoom": True})
 
 
 # =============================================================
@@ -1818,15 +1139,15 @@ elif nav_choice == "Shipment Management":
         st.markdown(
             f"""
             <div class="evidence-box-3d">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                    <span style="font-size:1.05rem; font-weight:700; color:#ffffff;">Shipment ID: {s_row['SHIPMENT_ID']}</span>
+                <div class="provenance-header">
+                    <span class="provenance-title">Shipment ID: {s_row['SHIPMENT_ID']}</span>
                     <span class="badge-3d-calculated">{s_row['PROVENANCE']}</span>
                 </div>
                 <b>Route:</b> {s_row['ORIGIN']} ➔ {s_row['DESTINATION']} &nbsp;|&nbsp; 
                 <b>Transport Mode:</b> {s_row['TRANSPORT_MODE']}<br><br>
                 <b>Inputs:</b> Distance = <code>{s_row['DISTANCE_KM']} km</code> &nbsp;|&nbsp; Weight = <code>{s_row['WEIGHT_TONNES']} tonnes</code><br>
                 <b>Formula:</b> <code>Distance (km) × Weight (tonnes) × Emission Factor = Total kg CO2e</code><br>
-                <b>Persisted Result:</b> <span style="font-size:1.1rem; font-weight:800; color:#79d6a3;">{s_row['TOTAL_EMISSIONS_KG']} kg CO2e</span>
+                <b>Persisted Result:</b> <span class="provenance-result">{s_row['TOTAL_EMISSIONS_KG']} kg CO2e</span>
             </div>
             """,
             unsafe_allow_html=True,
@@ -1993,17 +1314,17 @@ elif nav_choice.startswith("🚨 AI Anomaly Center"):
         active_alerts = get_alerts(status_filter="UNREAD")
         if active_alerts:
             for al in active_alerts:
-                sev_color = "#ef4444" if al["severity"] == "CRITICAL" else ("#f97316" if al["severity"] == "HIGH" else "#eab308")
+                sev_mod = "critical" if al["severity"] == "CRITICAL" else ("high" if al["severity"] == "HIGH" else "medium")
                 with st.container():
                     st.markdown(
                         f"""
-                        <div style="background:rgba(22,34,58,0.7); border:1px solid rgba(255,255,255,0.08); border-left:4px solid {sev_color}; border-radius:10px; padding:12px 18px; margin-bottom:10px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <span style="font-weight:700; color:#f8fafc; font-size:0.95rem;">{al['title']}</span>
-                                <span style="font-size:0.75rem; color:{sev_color}; font-weight:700; border:1px solid {sev_color}; padding:2px 8px; border-radius:999px;">{al['severity']}</span>
+                        <div class="alert-card alert-card--{sev_mod}">
+                            <div class="alert-card__header">
+                                <span class="alert-card__title">{al['title']}</span>
+                                <span class="alert-card__badge alert-card__badge--{sev_mod}">{al['severity']}</span>
                             </div>
-                            <div style="color:#cbd5e1; font-size:0.83rem; margin-top:6px;">{al['message']}</div>
-                            <div style="color:#64748b; font-size:0.72rem; margin-top:4px;">Logged: {al['created_at']} | Scope Category: {al['category']}</div>
+                            <div class="alert-card__message">{al['message']}</div>
+                            <div class="alert-card__meta">Logged: {al['created_at']} | Scope Category: {al['category']}</div>
                         </div>
                         """,
                         unsafe_allow_html=True,
@@ -2056,10 +1377,10 @@ elif nav_choice == "What-If Simulator":
             with k_s1:
                 st.markdown(
                     f"""
-                    <div class="kpi-card-3d" style="border-top-color:#ef4444; padding:16px 18px;">
+                    <div class="kpi-card-3d kpi-card-3d--compact kpi-card-3d--coral">
                         <div class="kpi-title-3d">Baseline Footprint</div>
-                        <div class="kpi-value-3d" style="font-size:1.7rem; color:#f87171;">{sim_result['current_emissions_kg']/1000.0:,.2f} <span style="font-size:0.9rem; color:#94a3b8;">t</span></div>
-                        <div class="kpi-subtitle-3d" style="color:#ef4444;">{sim_c_mode} Fleet Mode</div>
+                        <div class="kpi-value-3d kpi-value-3d--compact kpi-value-3d--coral">{sim_result['current_emissions_kg']/1000.0:,.2f} <span class="kpi-unit-xs">t</span></div>
+                        <div class="kpi-subtitle-3d kpi-subtitle-3d--coral">{sim_c_mode} Fleet Mode</div>
                     </div>
                     """,
                     unsafe_allow_html=True
@@ -2067,10 +1388,10 @@ elif nav_choice == "What-If Simulator":
             with k_s2:
                 st.markdown(
                     f"""
-                    <div class="kpi-card-3d" style="border-top-color:#38bdf8; padding:16px 18px;">
+                    <div class="kpi-card-3d kpi-card-3d--compact kpi-card-3d--sapphire">
                         <div class="kpi-title-3d">Simulated Footprint</div>
-                        <div class="kpi-value-3d" style="font-size:1.7rem; color:#38bdf8;">{adjusted_sim_kg/1000.0:,.2f} <span style="font-size:0.9rem; color:#94a3b8;">t</span></div>
-                        <div class="kpi-subtitle-3d" style="color:#38bdf8;">{sim_s_mode} + {sim_clean_grid}% Clean Grid</div>
+                        <div class="kpi-value-3d kpi-value-3d--compact kpi-value-3d--sapphire">{adjusted_sim_kg/1000.0:,.2f} <span class="kpi-unit-xs">t</span></div>
+                        <div class="kpi-subtitle-3d kpi-subtitle-3d--sapphire">{sim_s_mode} + {sim_clean_grid}% Clean Grid</div>
                     </div>
                     """,
                     unsafe_allow_html=True
@@ -2078,10 +1399,10 @@ elif nav_choice == "What-If Simulator":
             with k_s3:
                 st.markdown(
                     f"""
-                    <div class="kpi-card-3d" style="border-top-color:#00ff88; padding:16px 18px;">
+                    <div class="kpi-card-3d kpi-card-3d--compact kpi-card-3d--neon">
                         <div class="kpi-title-3d">Carbon Abated</div>
-                        <div class="kpi-value-3d" style="font-size:1.7rem; color:#00ff88;">{adjusted_saved_kg/1000.0:,.2f} <span style="font-size:0.9rem; color:#94a3b8;">t</span></div>
-                        <div class="kpi-subtitle-3d" style="color:#00ff88;">-{adjusted_reduction_pct}% Net Reduction</div>
+                        <div class="kpi-value-3d kpi-value-3d--compact kpi-value-3d--neon">{adjusted_saved_kg/1000.0:,.2f} <span class="kpi-unit-xs">t</span></div>
+                        <div class="kpi-subtitle-3d kpi-subtitle-3d--neon">-{adjusted_reduction_pct}% Net Reduction</div>
                     </div>
                     """,
                     unsafe_allow_html=True
@@ -2329,21 +1650,30 @@ elif nav_choice == "AI Assistant":
             st.rerun()
 
     # 4D Holographic AI Neural Visualizer Component
+    neural_4d_css = load_css_text("styles/neural_4d.css")
     neural_4d_html = """
-    <div style="width:100%; height:140px; border-radius:16px; background:linear-gradient(135deg, rgba(3,15,12,0.92) 0%, rgba(6,26,20,0.85) 50%, rgba(2,12,9,0.96) 100%); border:1px solid rgba(0, 255, 136, 0.35); border-top:1px solid rgba(0, 255, 136, 0.65); box-shadow:0 12px 32px rgba(0,0,0,0.7), 0 0 25px rgba(0,255,136,0.15); display:flex; align-items:center; justify-content:space-between; padding:16px 24px; margin-bottom:14px; position:relative; overflow:hidden;">
-      <div style="z-index:2; max-width:68%;">
-        <div style="display:inline-flex; align-items:center; gap:8px; background:rgba(0,255,136,0.12); border:1px solid rgba(0,255,136,0.45); border-radius:999px; padding:3px 12px; font-size:0.72rem; font-weight:700; color:#00ff88; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">
-          <span style="width:8px; height:8px; border-radius:50%; background:#00ff88; box-shadow:0 0 8px #00ff88;"></span>
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <style>
+    __NEURAL_4D_CSS__
+    </style>
+    </head>
+    <body>
+    <div class="neural-banner">
+      <div class="neural-banner__content">
+        <div class="neural-banner__pill">
+          <span class="neural-banner__dot"></span>
           <span>Neural Intelligence Agent • Real-Time Core</span>
         </div>
-        <div style="font-size:1.35rem; font-weight:800; color:#ffffff; letter-spacing:-0.02em; margin-bottom:3px; text-shadow:0 2px 14px rgba(0,255,136,0.3);">
+        <div class="neural-banner__title">
           🧠 Holographic Scope 3 Reasoning Engine
         </div>
-        <div style="font-size:0.78rem; color:#94a3b8;">
+        <div class="neural-banner__sub">
           Multi-turn agent connected to SAP HANA Cloud / SQLite, executing ground-truth tools with 100% benchmark accuracy.
         </div>
       </div>
-      <canvas id="neuralCanvas" width="180" height="120" style="z-index:1; cursor:pointer;"></canvas>
+      <canvas id="neuralCanvas" width="180" height="120"></canvas>
     </div>
 
     <script>
@@ -2402,20 +1732,22 @@ elif nav_choice == "AI Assistant":
       }
       renderNeural();
     </script>
+    </body>
+    </html>
     """
-    components.html(neural_4d_html, height=155)
+    components.html(neural_4d_html.replace("__NEURAL_4D_CSS__", neural_4d_css), height=155)
 
     llm_status = llm_client.get_status()
     st.markdown(
         f"""
-        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; font-size:0.78rem;">
-            <span style="background:rgba(35,134,92,0.18); border:1px solid rgba(35,134,92,0.4); color:#79d6a3; padding:4px 12px; border-radius:999px;">
+        <div class="status-pill-row">
+            <span class="status-pill status-pill--emerald">
                 ⚡ Engine: <b>{llm_status['status_label']}</b>
             </span>
-            <span style="background:rgba(59,130,246,0.15); border:1px solid rgba(59,130,246,0.3); color:#93c5fd; padding:4px 12px; border-radius:999px;">
+            <span class="status-pill status-pill--blue">
                 🔒 Security: <b>Backend Keys (Zero Frontend Exposure)</b>
             </span>
-            <span style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.3); color:#fcd34d; padding:4px 12px; border-radius:999px;">
+            <span class="status-pill status-pill--amber">
                 🧠 Memory: <b>Active Multi-Turn Context</b>
             </span>
         </div>
@@ -2435,7 +1767,7 @@ elif nav_choice == "AI Assistant":
             active_parts.append(f"Supplier: <b>{session_snap['active_supplier_name']}</b>")
         st.markdown(
             f"""
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:6px 14px; margin-bottom:14px; font-size:0.8rem; color:#94a3b8;">
+            <div class="context-focus-bar">
                 🧭 <b>Active Conversation Focus:</b> {' | '.join(active_parts)}
             </div>
             """,
@@ -2538,16 +1870,16 @@ elif nav_choice == "AI Assistant":
         with st.chat_message(role, avatar=avatar):
             if role == "assistant" and msg.get("data_classification") and msg.get("tool_used") != "system":
                 dclass = msg.get("data_classification", "")
-                badge_style = "background:rgba(35,134,92,0.18); border:1px solid rgba(35,134,92,0.35); color:#79d6a3;"
+                badge_mod = "verified"
                 if "Forecast" in dclass:
-                    badge_style = "background:rgba(59,130,246,0.18); border:1px solid rgba(59,130,246,0.35); color:#93c5fd;"
+                    badge_mod = "forecast"
                 elif "Simulation" in dclass or "Scenario" in dclass:
-                    badge_style = "background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.35); color:#fcd34d;"
+                    badge_mod = "scenario"
                 elif "Gap-Filling" in dclass:
-                    badge_style = "background:rgba(139,92,246,0.18); border:1px solid rgba(139,92,246,0.35); color:#c4b5fd;"
+                    badge_mod = "imputed"
 
                 st.markdown(
-                    f'<span style="{badge_style} font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:6px; display:inline-block; margin-bottom:8px;">{dclass}</span>',
+                    f'<span class="chat-class-badge chat-class-badge--{badge_mod}">{dclass}</span>',
                     unsafe_allow_html=True,
                 )
 
@@ -2621,7 +1953,7 @@ elif nav_choice == "AI Assistant":
 
                 if data_class and tool_used != "system":
                     st.markdown(
-                        f'<span style="background:rgba(35,134,92,0.18); border:1px solid rgba(35,134,92,0.35); color:#79d6a3; font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:6px; display:inline-block; margin-bottom:8px;">{data_class}</span>',
+                        f'<span class="chat-class-badge chat-class-badge--verified">{data_class}</span>',
                         unsafe_allow_html=True,
                     )
 
@@ -2787,17 +2119,17 @@ elif nav_choice == "Carbon Goals & Budget":
 
     if goals:
         for g in goals:
-            status_color = "#10b981" if g["status"] == "ON_TRACK" else ("#f59e0b" if g["status"] == "AT_RISK" else "#ef4444")
+            status_mod = "on-track" if g["status"] == "ON_TRACK" else ("at-risk" if g["status"] == "AT_RISK" else "behind")
             with st.container():
                 st.markdown(
                     f"""
-                    <div style="background:rgba(22,34,58,0.7); border:1px solid rgba(255,255,255,0.08); border-left:5px solid {status_color}; border-radius:12px; padding:18px 24px; margin-bottom:16px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:1.1rem; font-weight:700; color:#f8fafc;">{g['goal_name']}</span>
-                            <span style="font-size:0.75rem; font-weight:700; color:{status_color}; border:1px solid {status_color}; padding:3px 10px; border-radius:999px;">{g['status']}</span>
+                    <div class="goal-card goal-card--{status_mod}">
+                        <div class="goal-card__header">
+                            <span class="goal-card__title">{g['goal_name']}</span>
+                            <span class="goal-card__badge goal-card__badge--{status_mod}">{g['status']}</span>
                         </div>
-                        <div style="color:#94a3b8; font-size:0.83rem; margin-top:4px;">{g.get('notes', '')}</div>
-                        <div style="display:flex; justify-content:space-between; margin-top:12px; font-size:0.85rem;">
+                        <div class="goal-card__notes">{g.get('notes', '')}</div>
+                        <div class="goal-card__metrics">
                             <span>Target: <b>{g.get('display_target', g['target_value'])}</b></span>
                             <span>Current: <b>{g.get('display_current', g['current_value'])}</b></span>
                             <span>Target Date: <b>{g['target_date']}</b></span>
@@ -2863,20 +2195,20 @@ elif nav_choice == "Decarbonization Actions":
     for r in filtered_recs:
         rec_id = r["REC_ID"]
         status = r["STATUS"]
-        badge_color = "#10b981" if status == "Completed" else ("#f59e0b" if status == "In Progress" else "#64748b")
-        feas_color = "#10b981" if r["FEASIBILITY"] == "High" else ("#f59e0b" if r["FEASIBILITY"] == "Medium" else "#ef4444")
+        status_mod = "completed" if status == "Completed" else ("in-progress" if status == "In Progress" else "pending")
+        feas_mod = "high" if r["FEASIBILITY"] == "High" else ("medium" if r["FEASIBILITY"] == "Medium" else "low")
 
         with st.container():
             st.markdown(
                 f"""
-                <div style="background:rgba(22,34,58,0.7); border:1px solid rgba(255,255,255,0.08); border-left:4px solid {badge_color}; border-radius:12px; padding:16px 20px; margin-bottom:12px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-weight:700; color:#f8fafc; font-size:1rem;">{r['TITLE']}</span>
-                        <span style="font-size:0.75rem; font-weight:700; color:{badge_color}; border:1px solid {badge_color}; padding:2px 8px; border-radius:999px;">{status}</span>
+                <div class="action-card action-card--{status_mod}">
+                    <div class="action-card__header">
+                        <span class="action-card__title">{r['TITLE']}</span>
+                        <span class="action-card__badge action-card__badge--{status_mod}">{status}</span>
                     </div>
-                    <div style="color:#94a3b8; font-size:0.83rem; margin-top:4px;"><b>Category:</b> {r['CATEGORY']} | <b>Feasibility:</b> <span style="color:{feas_color};">{r['FEASIBILITY']}</span></div>
-                    <div style="color:#cbd5e1; font-size:0.85rem; margin-top:8px;">{r.get('STRATEGY_RATIONALE', '')}</div>
-                    <div style="display:flex; gap:20px; margin-top:10px; font-size:0.85rem;">
+                    <div class="action-card__meta"><b>Category:</b> {r['CATEGORY']} | <b>Feasibility:</b> <span class="feasibility--{feas_mod}">{r['FEASIBILITY']}</span></div>
+                    <div class="action-card__rationale">{r.get('STRATEGY_RATIONALE', '')}</div>
+                    <div class="action-card__impact">
                         <span>🌱 Annual Abatement: <b>{r['IMPACT_KG']:,.0f} kg CO2e</b> ({r['IMPACT_KG']/1000.0:,.1f} t)</span>
                         <span>💰 Financial ROI: <b>INR {r['COST_IMPACT_INR']:,.0f}</b></span>
                     </div>
@@ -2947,13 +2279,13 @@ elif nav_choice == "Alternative Recommendations":
             with comp_col1:
                 st.markdown(
                     f"""
-                    <div class="kpi-card-3d" style="border-top-color: #f59e0b;">
+                    <div class="kpi-card-3d kpi-card-3d--amber">
                         <div class="kpi-title-3d">Current Baseline Option</div>
-                        <div style="font-size:1.15rem; font-weight:700; margin-top:6px; color:#ffffff;">{first_opt['current_mode']} Freight</div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Route: {first_opt['origin']} ➔ {first_opt['destination']}</div>
-                        <hr style="margin:12px 0; border-color:rgba(255,255,255,0.08);">
-                        <div>Emissions: <b style="color:#ffffff;">{first_opt['current_emissions_kg']:,.1f} kg CO2e</b></div>
-                        <div>Transit Time: <b style="color:#ffffff;">1-2 days</b></div>
+                        <div class="compare-mode-title">{first_opt['current_mode']} Freight</div>
+                        <div class="compare-sub">Route: {first_opt['origin']} ➔ {first_opt['destination']}</div>
+                        <hr class="compare-hr">
+                        <div>Emissions: <b class="compare-val">{first_opt['current_emissions_kg']:,.1f} kg CO2e</b></div>
+                        <div>Transit Time: <b class="compare-val">1-2 days</b></div>
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -2962,13 +2294,13 @@ elif nav_choice == "Alternative Recommendations":
             with comp_col2:
                 st.markdown(
                     f"""
-                    <div class="kpi-card-3d" style="border-top-color: #23865c;">
+                    <div class="kpi-card-3d kpi-card-3d--forest">
                         <div class="kpi-title-3d">Recommended Modal Shift</div>
-                        <div style="font-size:1.15rem; font-weight:700; margin-top:6px; color:#79d6a3;">{first_opt['recommended_mode']} Freight</div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Pareto Rank: <b style="color:#79d6a3;">#{first_opt.get('pareto_rank', 1)} (Score {first_opt.get('pareto_score', 0.8):.3f})</b></div>
-                        <hr style="margin:12px 0; border-color:rgba(255,255,255,0.08);">
-                        <div>Emissions: <b style="color:#ffffff;">{first_opt['recommended_emissions_kg']:,.1f} kg CO2e</b></div>
-                        <div>CO2 Saved: <b style="color:#79d6a3;">-{first_opt['co2_saved_kg']:,.1f} kg ({first_opt['reduction_pct']}%)</b></div>
+                        <div class="compare-mode-title compare-mode-title--mint">{first_opt['recommended_mode']} Freight</div>
+                        <div class="compare-sub">Pareto Rank: <b class="compare-highlight">#{first_opt.get('pareto_rank', 1)} (Score {first_opt.get('pareto_score', 0.8):.3f})</b></div>
+                        <hr class="compare-hr">
+                        <div>Emissions: <b class="compare-val">{first_opt['recommended_emissions_kg']:,.1f} kg CO2e</b></div>
+                        <div>CO2 Saved: <b class="compare-highlight">-{first_opt['co2_saved_kg']:,.1f} kg ({first_opt['reduction_pct']}%)</b></div>
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -2978,13 +2310,13 @@ elif nav_choice == "Alternative Recommendations":
                 cost_str = f"Saves INR {abs(first_opt['cost_delta_inr']):,.0f}" if first_opt['cost_delta_inr'] < 0 else f"+INR {first_opt['cost_delta_inr']:,.0f}"
                 st.markdown(
                     f"""
-                    <div class="kpi-card-3d" style="border-top-color: #3b82f6;">
+                    <div class="kpi-card-3d kpi-card-3d--blue">
                         <div class="kpi-title-3d">Trade-Off Analysis</div>
-                        <div style="font-size:1.15rem; font-weight:700; margin-top:6px; color:#ffffff;">Balance Check</div>
-                        <div style="font-size:0.85rem; color:#94a3b8;">Cost vs Lead Time</div>
-                        <hr style="margin:12px 0; border-color:rgba(255,255,255,0.08);">
-                        <div>Cost Delta: <b style="color:#ffffff;">{cost_str}</b></div>
-                        <div>Lead Time Delta: <b style="color:#ffffff;">+{first_opt['lead_time_delta_days']} extra days</b></div>
+                        <div class="compare-mode-title">Balance Check</div>
+                        <div class="compare-sub">Cost vs Lead Time</div>
+                        <hr class="compare-hr">
+                        <div>Cost Delta: <b class="compare-val">{cost_str}</b></div>
+                        <div>Lead Time Delta: <b class="compare-val">+{first_opt['lead_time_delta_days']} extra days</b></div>
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -3354,160 +2686,14 @@ Primary Activity: Upstream & Downstream Freight Transportation
 
 
 # =============================================================
-# SCREEN 7: SIGN IN / KEYLIGHT ACCESS
+# SCREEN 7: MY PROFILE
 # =============================================================
-elif nav_choice == "Sign In / Keylight Access":
-    st.subheader("🔐 Keylight Enterprise Sign-In")
-    st.caption("Secure enterprise authentication with Passkey, biometric, or password credentials.")
+elif nav_choice == "My Profile":
+    render_profile_screen()
 
-    if "auth_user" not in st.session_state:
-        st.session_state.auth_user = None
 
-    if st.session_state.auth_user:
-        st.success(f"✓ Authenticated as **{st.session_state.auth_user}**")
-        col_out1, col_out2 = st.columns([1, 4])
-        with col_out1:
-            if st.button("🚪 Sign Out"):
-                st.session_state.auth_user = None
-                st.rerun()
-
-    col_left, col_right = st.columns([1.1, 1.3], gap="large")
-
-    with col_left:
-        st.markdown(
-            """
-            <div style="
-                background: #0b0a1f url('https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/d889cba6-535c-450f-9b74-7270c0e01e9a.webp') center / cover no-repeat;
-                border-radius: 18px;
-                padding: 36px 30px;
-                min-height: 520px;
-                display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-                position: relative;
-                overflow: hidden;
-                box-shadow: 0 20px 45px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.2);
-            ">
-                <div style="z-index: 2;">
-                    <div style="display:flex; align-items:center; gap:10px; margin-bottom:24px;">
-                        <div style="width:36px; height:36px; border-radius:10px; background:#fff; display:grid; place-items:center;">
-                            <svg viewBox="0 0 24 24" fill="none" style="width:20px; height:20px;"><circle cx="12" cy="9.5" r="5" stroke="#030712" stroke-width="2.6"/><rect x="10.7" y="13" width="2.6" height="8" rx="1.3" fill="#030712"/></svg>
-                        </div>
-                        <span style="font-size:1.4rem; font-weight:700; color:#fff;">keylight.</span>
-                    </div>
-                    <h2 style="font-size:1.7rem; font-weight:700; color:#e5e6ee; line-height:1.25; margin:0 0 12px;">Unlock calmly.<br>Grow without worry.</h2>
-                    <p style="font-size:0.95rem; color:rgba(255,255,255,0.65); line-height:1.5;">Sign in with a glance, not a guess. Made to keep every sustainability and procurement team in flow while each account stays sealed.</p>
-                </div>
-                
-                <div style="
-                    background: rgba(11,8,19,0.55);
-                    border: 1px solid rgba(255,255,255,0.12);
-                    backdrop-filter: blur(16px);
-                    border-radius: 14px;
-                    padding: 16px 20px;
-                    margin-top: 30px;
-                    z-index: 2;
-                ">
-                    <p style="font-size:0.88rem; color:rgba(255,255,255,0.9); margin:0 0 10px; font-style:italic;">"Passkeys rolled out in one single afternoon. Our support queue for lost passwords simply went quiet."</p>
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <div>
-                            <div style="font-size:0.82rem; font-weight:700; color:#fff;">Nora Lindqvist</div>
-                            <div style="font-size:0.75rem; color:rgba(255,255,255,0.5);">Co-founder, Tidewater</div>
-                        </div>
-                        <div style="width:28px; height:28px; border-radius:50%; background:linear-gradient(135deg,#f6b6a0,#8d6ab8); display:grid; place-items:center; font-size:0.72rem; font-weight:700; color:#fff;">NL</div>
-                    </div>
-                </div>
-
-                <div style="font-size:0.78rem; color:rgba(255,255,255,0.45); margin-top:20px; z-index:2;">
-                    © 2026 Keylight, Inc. Integrated with SAP HANA Cloud & CARBONWISE.
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with col_right:
-        st.markdown(
-            """
-            <div style="padding: 10px 10px 0;">
-                <h1 style="font-size:2rem; font-weight:700; color:#f8fafc; margin:0 0 4px;">Hello again!</h1>
-                <p style="font-size:1rem; color:#94a3b8; margin:0 0 20px;">Sign in to carry on.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        if st.button("🔑 Unlock using a passkey  •  [Most secure]", use_container_width=True):
-            st.session_state.auth_user = "harsh@carbonwise.ai (Passkey Verified)"
-            st.toast("Passkey biometric authentication successful! Welcome back, Harsh.", icon="🔐")
-            st.rerun()
-
-        st.markdown(
-            """
-            <div style="display:flex; align-items:center; gap:16px; margin:22px 0 16px;">
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-                <span style="font-size:0.85rem; color:#94a3b8; font-weight:500;">Or use your password</span>
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        with st.form("keylight_login_form"):
-            login_identity = st.text_input("Email or username", value="harsh@carbonwise.ai", placeholder="Enter your email or username")
-            login_password = st.text_input("Password", type="password", value="••••••••••••", placeholder="Enter your password")
-            remember_me = st.checkbox("Remember me", value=True)
-            submitted = st.form_submit_button("Sign in", use_container_width=True)
-
-            if submitted:
-                if login_identity.strip():
-                    st.session_state.auth_user = login_identity.strip()
-                    st.toast(f"Welcome back, {login_identity.strip()}!", icon="✅")
-                    st.rerun()
-                else:
-                    st.error("Please enter a valid email or username.")
-
-        st.markdown(
-            """
-            <div style="display:flex; align-items:center; gap:16px; margin:20px 0 16px;">
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-                <span style="font-size:0.85rem; color:#94a3b8; font-weight:500;">Or continue with</span>
-                <div style="flex:1; height:1px; background:rgba(255,255,255,0.12);"></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        col_p1, col_p2, col_p3 = st.columns(3)
-        with col_p1:
-            if st.button("🌐 Google", use_container_width=True):
-                st.session_state.auth_user = "harsh.google@carbonwise.ai"
-                st.toast("Authenticated via Google OAuth", icon="🌐")
-                st.rerun()
-        with col_p2:
-            if st.button("🍎 Apple", use_container_width=True):
-                st.session_state.auth_user = "harsh.apple@carbonwise.ai"
-                st.toast("Authenticated via Apple ID", icon="🍎")
-                st.rerun()
-        with col_p3:
-            if st.button("🐙 GitHub", use_container_width=True):
-                st.session_state.auth_user = "harsh-dev (GitHub)"
-                st.toast("Authenticated via GitHub", icon="🐙")
-                st.rerun()
-
-        st.markdown(
-            """
-            <div style="text-align:center; margin-top:24px; font-size:0.85rem; color:#94a3b8;">
-                No Keylight space yet? <a href="#" style="color:#79d6a3; font-weight:600; text-decoration:none;">Open a free space</a>
-            </div>
-            <div style="text-align:center; margin-top:20px; font-size:0.8rem; color:#64748b;">
-                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Terms</a>
-                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Privacy</a>
-                <a href="#" style="color:#64748b; text-decoration:none; margin:0 8px;">Support</a>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        st.markdown("---")
-        st.caption("📄 *Standalone version available at `public/index.html` or `login.html`.*")
+# =============================================================
+# SCREEN 8: ACCOUNT & KEYLIGHT SECURITY CONSOLE
+# =============================================================
+elif nav_choice == "Account & Security":
+    render_account_security_screen()

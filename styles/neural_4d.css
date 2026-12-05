@@ -1,0 +1,78 @@
+/* 4D Holographic AI Neural Visualizer Banner (AI Assistant Screen) */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: transparent;
+    overflow: hidden;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.neural-banner {
+    width: 100%;
+    height: 140px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(3, 15, 12, 0.92) 0%, rgba(6, 26, 20, 0.85) 50%, rgba(2, 12, 9, 0.96) 100%);
+    border: 1px solid rgba(0, 255, 136, 0.35);
+    border-top: 1px solid rgba(0, 255, 136, 0.65);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 25px rgba(0, 255, 136, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    margin-bottom: 14px;
+    position: relative;
+    overflow: hidden;
+}
+
+.neural-banner__content {
+    z-index: 2;
+    max-width: 68%;
+}
+
+.neural-banner__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0, 255, 136, 0.12);
+    border: 1px solid rgba(0, 255, 136, 0.45);
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #00ff88;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+}
+
+.neural-banner__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #00ff88;
+    box-shadow: 0 0 8px #00ff88;
+}
+
+.neural-banner__title {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    margin-bottom: 3px;
+    text-shadow: 0 2px 14px rgba(0, 255, 136, 0.3);
+}
+
+.neural-banner__sub {
+    font-size: 0.78rem;
+    color: #94a3b8;
+}
+
+#neuralCanvas {
+    z-index: 1;
+    cursor: pointer;
+}
